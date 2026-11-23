@@ -69,40 +69,6 @@
       background: var(--bg-1);
     }
 
-    /* ✅ ЭКРАН ВХОДА */
-    #loginOverlay {
-      position: fixed; inset: 0; z-index: 10000;
-      background: var(--bg-1);
-      display: flex; align-items: center; justify-content: center;
-      padding: 20px;
-    }
-    .login-box {
-      background: var(--surface-solid);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 40px;
-      width: 100%; max-width: 400px;
-      box-shadow: var(--shadow-lg);
-      text-align: center;
-    }
-    .login-box h1 { font-size: 1.5rem; margin-bottom: 8px; color: var(--text); }
-    .login-box p { color: var(--text-muted); margin-bottom: 24px; font-size: 0.875rem; }
-    .login-box input {
-      width: 100%; padding: 12px 16px; margin-bottom: 16px;
-      border: 1px solid var(--border-strong); border-radius: 8px;
-      font-size: 1rem; background: var(--bg-1); color: var(--text);
-      outline: none; transition: border-color var(--transition);
-    }
-    .login-box input:focus { border-color: var(--accent); }
-    .login-box button {
-      width: 100%; padding: 12px; border: none; border-radius: 8px;
-      background: var(--btn-primary); color: #fff;
-      font-size: 1rem; font-weight: 600; cursor: pointer;
-      transition: transform var(--transition);
-    }
-    .login-box button:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
-    .login-error { color: #dc2626; font-size: 0.8125rem; margin-bottom: 16px; display: none; }
-
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes slideUp { from { opacity: 0; transform: translateY(20px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
     @keyframes cardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -131,8 +97,6 @@
     .btn:active { transform: translateY(0) scale(0.98); }
     .btn.secondary { background: var(--surface-solid); color: var(--text); border-color: var(--border); }
     .btn.secondary:hover { background: var(--surface-alt); border-color: var(--border-strong); }
-    .btn.danger { background: transparent; color: #dc2626; border-color: transparent; }
-    .btn.danger:hover { background: #fef2f2; color: #b91c1c; box-shadow: none; }
     
     .search-box { position: relative; display: flex; align-items: center; margin-right: 10px; }
     .search-box input {
@@ -216,6 +180,12 @@
     .org-actions button.add-btn:hover { color: var(--accent); background: var(--accent-soft); }
     .org-actions button.delete-btn:hover { color: #dc2626; background: #fef2f2; }
 
+    /* ✅ СКРЫВАЕМ РЕДАКТИРОВАНИЕ В РЕЖИМЕ ПРОСМОТРА */
+    body.read-only-mode .org-actions { display: none !important; }
+    body.read-only-mode #addRootBtn { display: none !important; }
+    body.read-only-mode #autoLayoutBtn { display: none !important; }
+    body.read-only-mode .org-card { cursor: default; }
+
     .collapse-btn {
       position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%);
       width: 20px; height: 20px; border-radius: 50%; background: var(--surface-solid);
@@ -225,6 +195,7 @@
       box-shadow: var(--shadow-sm); padding: 0;
     }
     .collapse-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); transform: translateX(-50%) scale(1.15); }
+    body.read-only-mode .collapse-btn { display: none !important; }
 
     .empty-state { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: var(--text-muted); pointer-events: none; animation: fadeIn 0.5s ease; }
     .loading-state { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: var(--text-muted); font-size: 1.25rem; font-weight: 600; animation: fadeIn 0.5s ease; }
@@ -283,7 +254,6 @@
       border: 2px dashed #f59e0b !important;
       background: #FFFBF0 !important;
     }
-    /* Разворачиваем все вопросы для PDF */
     body.exporting .org-issues-container {
       max-height: none !important;
       opacity: 1 !important;
@@ -297,60 +267,47 @@
     }
   </style>
 </head>
-<body>
+<body class="read-only-mode">
 
-  <!-- ✅ ЭКРАН ВХОДА -->
-  <div id="loginOverlay">
-    <div class="login-box">
-      <h1>Вход в систему</h1>
-      <p>Введите пароль для управления оргструктурой</p>
-      <div class="login-error" id="loginError">Неверный пароль</div>
-      <form id="loginForm">
-        <input type="password" id="passwordInput" placeholder="Пароль..." required autocomplete="current-password">
-        <button type="submit">Войти</button>
-      </form>
+  <div class="header">
+    <div class="logo-area">
+      <img src="logo.png" alt="Логотип" class="logo-icon" onerror="this.style.display='none'">
+      <div>
+        <div class="title">Сеть отелей Номера</div>
+        <div class="subtitle" style="font-size: 0.65rem; color: var(--text-muted); font-weight: 600;">Оргструктура</div>
+      </div>
+    </div>
+    
+    <div class="controls">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="text" id="searchInput" placeholder="Поиск сотрудника...">
+      </div>
+      
+      <button class="btn secondary" id="zoomOutBtn" title="Уменьшить">➖</button>
+      <span id="zoomLevel" style="font-size: 0.75rem; font-weight: 600; min-width: 35px; text-align: center;">100%</span>
+      <button class="btn secondary" id="zoomInBtn" title="Увеличить">➕</button>
+      
+      <button class="btn secondary" id="autoLayoutBtn" title="Автоматическая расстановка">Выровнять</button>
+      <button class="btn secondary" id="exportBtn" title="Скачать PDF">📄 PDF</button>
+      <button class="btn secondary" id="printBtn" title="Печать">🖨️</button>
+      <button class="btn secondary" id="themeToggle">🌙</button>
+      
+      <!-- ✅ КНОПКИ УПРАВЛЕНИЯ РЕЖИМОМ -->
+      <button class="btn" id="addRootBtn">➕ Отдел</button>
+      <button class="btn secondary" id="editToggleBtn" style="border-color: var(--accent); color: var(--accent);">✏️ Редактировать</button>
     </div>
   </div>
 
-  <!-- ОСНОВНОЕ ПРИЛОЖЕНИЕ (Скрыто по умолчанию) -->
-  <div id="appContainer" style="display: none; width: 100%; height: 100%;">
-    <div class="header">
-      <div class="logo-area">
-        <img src="logo.png" alt="Логотип" class="logo-icon" onerror="this.style.display='none'">
-        <div>
-          <div class="title">Сеть отелей Номера</div>
-          <div class="subtitle" style="font-size: 0.65rem; color: var(--text-muted); font-weight: 600;">Оргструктура</div>
-        </div>
-      </div>
-      
-      <div class="controls">
-        <div class="search-box">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="text" id="searchInput" placeholder="Поиск сотрудника...">
-        </div>
-        
-        <button class="btn secondary" id="zoomOutBtn" title="Уменьшить">➖</button>
-        <span id="zoomLevel" style="font-size: 0.75rem; font-weight: 600; min-width: 35px; text-align: center;">100%</span>
-        <button class="btn secondary" id="zoomInBtn" title="Увеличить">➕</button>
-        
-        <button class="btn secondary" id="autoLayoutBtn" title="Автоматическая расстановка">Выровнять</button>
-        <button class="btn secondary" id="exportBtn" title="Скачать PDF">📄 PDF</button>
-        <button class="btn secondary" id="printBtn" title="Печать">🖨️</button>
-        <button class="btn secondary" id="themeToggle">🌙</button>
-        <button class="btn" id="addRootBtn">➕ Отдел</button>
-        <button class="btn danger" id="logoutBtn" title="Выйти">🚪</button>
-      </div>
-    </div>
-
-    <div class="canvas-container" id="canvasContainer">
-      <div class="canvas" id="canvas">
-        <svg id="lines"></svg>
-      </div>
+  <div class="canvas-container" id="canvasContainer">
+    <div class="canvas" id="canvas">
+      <svg id="lines"></svg>
     </div>
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
 
+  <!-- Модалка добавления/редактирования -->
   <div class="modal-overlay" id="modalOverlay">
     <div class="modal">
       <div class="modal-title" id="modalTitle">Добавить</div>
@@ -398,13 +355,31 @@
     </div>
   </div>
 
+  <!-- ✅ Модалка ввода пароля -->
+  <div class="modal-overlay" id="passwordModalOverlay">
+    <div class="modal" style="max-width: 340px; text-align: center;">
+      <div class="modal-title">Вход в режим редактирования</div>
+      <p style="font-size: 0.875rem; color: var(--text-muted); margin-bottom: 20px;">Введите пароль для внесения изменений</p>
+      <form id="passwordForm">
+        <div class="field">
+          <input type="password" id="passwordInput" placeholder="Пароль..." required style="text-align: center;">
+        </div>
+        <div id="passwordError" style="color: #dc2626; font-size: 0.75rem; margin-bottom: 10px; display: none;">Неверный пароль</div>
+        <div class="modal-footer">
+          <button type="button" class="btn secondary" id="passwordCancelBtn">Отмена</button>
+          <button type="submit" class="btn">Войти</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
     import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, query, onSnapshot, serverTimestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
-    // ✅ ПАРОЛЬ ДЛЯ ДОСТУПА
-    const ACCESS_PASSWORD = 'admin2026'; // Измените на свой
-    const SESSION_KEY = 'org_chart_session';
+    // ✅ ПАРОЛЬ ДЛЯ РЕДАКТИРОВАНИЯ
+    const ACCESS_PASSWORD = 'Yx24tpg33';
+    let isEditMode = false;
 
     const firebaseConfig = {
       apiKey: "AIzaSyDdm0kaIesCu4CBennxPVoPhXwyAyAiwIg",
@@ -424,42 +399,58 @@
     let zoom = 1;
     let deletedNodes = [];
 
-    // ✅ ЛОГИКА АВТОРИЗАЦИИ
-    const loginOverlay = document.getElementById('loginOverlay');
-    const appContainer = document.getElementById('appContainer');
-    const loginForm = document.getElementById('loginForm');
+    // ✅ ЛОГИКА ПЕРЕКЛЮЧЕНИЯ РЕЖИМОВ
+    const editToggleBtn = document.getElementById('editToggleBtn');
+    const passwordModalOverlay = document.getElementById('passwordModalOverlay');
+    const passwordForm = document.getElementById('passwordForm');
     const passwordInput = document.getElementById('passwordInput');
-    const loginError = document.getElementById('loginError');
+    const passwordError = document.getElementById('passwordError');
 
-    function checkAuth() {
-      if (localStorage.getItem(SESSION_KEY) === 'true') {
-        loginOverlay.style.display = 'none';
-        appContainer.style.display = 'block';
-        subscribeToData(); // Запускаем загрузку данных только после входа
+    function updateEditModeUI() {
+      if (isEditMode) {
+        document.body.classList.remove('read-only-mode');
+        editToggleBtn.innerHTML = '🔒 Режим просмотра';
+        editToggleBtn.classList.remove('secondary');
+        editToggleBtn.style.borderColor = 'transparent';
+        editToggleBtn.style.color = '#fff';
       } else {
-        loginOverlay.style.display = 'flex';
-        appContainer.style.display = 'none';
+        document.body.classList.add('read-only-mode');
+        editToggleBtn.innerHTML = '✏️ Редактировать';
+        editToggleBtn.classList.add('secondary');
+        editToggleBtn.style.borderColor = 'var(--accent)';
+        editToggleBtn.style.color = 'var(--accent)';
       }
     }
 
-    loginForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (passwordInput.value === ACCESS_PASSWORD) {
-        localStorage.setItem(SESSION_KEY, 'true');
-        loginError.style.display = 'none';
-        passwordInput.value = '';
-        checkAuth();
+    editToggleBtn.addEventListener('click', () => {
+      if (isEditMode) {
+        isEditMode = false;
+        updateEditModeUI();
+        showToast('Включен режим просмотра');
       } else {
-        loginError.style.display = 'block';
         passwordInput.value = '';
-        passwordInput.focus();
+        passwordError.style.display = 'none';
+        passwordModalOverlay.classList.add('visible');
+        setTimeout(() => passwordInput.focus(), 100);
       }
     });
 
-    document.getElementById('logoutBtn').addEventListener('click', () => {
-      localStorage.removeItem(SESSION_KEY);
-      if (unsubscribe) { unsubscribe(); unsubscribe = null; }
-      location.reload();
+    document.getElementById('passwordCancelBtn').addEventListener('click', () => {
+      passwordModalOverlay.classList.remove('visible');
+    });
+
+    passwordForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (passwordInput.value === ACCESS_PASSWORD) {
+        isEditMode = true;
+        passwordModalOverlay.classList.remove('visible');
+        updateEditModeUI();
+        showToast('Режим редактирования включен', 'success');
+      } else {
+        passwordError.style.display = 'block';
+        passwordInput.value = '';
+        passwordInput.focus();
+      }
     });
 
     // Тема
@@ -549,7 +540,7 @@
         if (!emptyState) {
           const emptyDiv = document.createElement('div');
           emptyDiv.className = 'empty-state';
-          emptyDiv.innerHTML = `<h2>Схема пуста</h2><p>Нажмите «Добавить Отдел», чтобы начать.</p>`;
+          emptyDiv.innerHTML = `<h2>Схема пуста</h2><p>Включите режим редактирования, чтобы добавить отделы.</p>`;
           canvas.appendChild(emptyDiv);
         }
         document.getElementById('lines').innerHTML = '';
@@ -586,7 +577,6 @@
         const hasChildren = allNodes.some(n => n.parentId === node.id);
         const collapseBtnHtml = hasChildren ? `<button class="collapse-btn" onclick="toggleCollapse('${node.id}', ${!node.collapsed})">${node.collapsed ? '▼' : '▲'}</button>` : '';
         
-        // ✅ Обернули вопросы в контейнер для анимации
         const issuesHtml = (!node.isDepartment && node.issues) 
           ? `<div class="org-issues-container">
                <div class="org-issues">
@@ -664,7 +654,6 @@
         const cEl = document.getElementById(`node-${node.id}`);
         if (!pEl || !cEl) return;
 
-        // Берем реальные координаты и размеры из DOM (на случай если блок с вопросами раскрылся и изменил высоту)
         const pRect = pEl.getBoundingClientRect();
         const cRect = cEl.getBoundingClientRect();
         const canvasRect = document.getElementById('canvas').getBoundingClientRect();
@@ -702,6 +691,8 @@
       let wasDragged = false;
 
       el.addEventListener('pointerdown', (e) => {
+        // ✅ Блокируем перетаскивание в режиме просмотра
+        if (!isEditMode) return;
         if (e.target.closest('.org-actions') || e.target.closest('.collapse-btn')) return;
         e.preventDefault();
         
@@ -745,10 +736,8 @@
         el.classList.remove('dragging');
         el.releasePointerCapture(e.pointerId);
 
-        // ✅ Если это был клик (а не перетаскивание) — переключаем видимость вопросов (для мобильных)
         if (!wasDragged) {
           el.classList.toggle('show-issues');
-          // Перерисовываем линии, так как высота карточки изменилась
           setTimeout(drawLines, 300); 
         } else {
           try { await updateDoc(doc(db, COLLECTION, node.id), { x: node.x, y: node.y }); } catch (err) {}
@@ -760,6 +749,14 @@
         isDragging = false;
         el.classList.remove('dragging');
         el.releasePointerCapture(e.pointerId);
+      });
+
+      // ✅ Для режима просмотра на ПК: клик для раскрытия вопросов
+      el.addEventListener('click', (e) => {
+        if (isEditMode) return;
+        if (e.target.closest('.org-actions') || e.target.closest('.collapse-btn')) return;
+        el.classList.toggle('show-issues');
+        setTimeout(drawLines, 300);
       });
     }
 
@@ -774,7 +771,7 @@
 
     // Auto-Layout
     document.getElementById('autoLayoutBtn').addEventListener('click', async () => {
-      if (allNodes.length === 0) return;
+      if (!isEditMode || allNodes.length === 0) return;
       
       const btn = document.getElementById('autoLayoutBtn');
       const oldText = btn.textContent;
@@ -844,6 +841,7 @@
 
     // Удаление (с Undo)
     window.deleteNode = (id) => {
+      if (!isEditMode) return;
       const node = allNodes.find(n => n.id === id);
       if (!node) return;
 
@@ -918,10 +916,8 @@
       document.getElementById('canvas').style.transform = 'scale(1)';
       document.body.classList.add('exporting');
 
-      // Раскрываем все карточки, чтобы в PDF попали все вопросы
       document.querySelectorAll('.org-card').forEach(el => el.classList.add('show-issues'));
       
-      // Даем время на анимацию раскрытия
       setTimeout(() => {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         
@@ -971,8 +967,7 @@
         html2pdf().set(opt).from(element).save().then(() => {
           btn.innerHTML = oldText;
           document.body.classList.remove('exporting');
-          document.getElementById('canvas').style.transform = `scale(${oldZoom})`;
-          // Скрываем обратно раскрытые карточки
+          document.getElementById('canvas').style.transform = `scale(${zoom})`;
           document.querySelectorAll('.org-card').forEach(el => {
             if (!el.matches(':hover')) el.classList.remove('show-issues');
           });
@@ -980,19 +975,20 @@
           alert("Ошибка экспорта: " + e.message);
           btn.innerHTML = oldText;
           document.body.classList.remove('exporting');
-          document.getElementById('canvas').style.transform = `scale(${oldZoom})`;
+          document.getElementById('canvas').style.transform = `scale(${zoom})`;
         });
-      }, 400); // Ждем раскрытия
+      }, 400);
     });
 
     document.getElementById('printBtn').addEventListener('click', () => window.print());
 
-    // Модалка
+    // Модалка добавления/редактирования
     const modal = document.getElementById('modalOverlay');
     const form = document.getElementById('nodeForm');
     const parentSelect = document.getElementById('parentId');
 
     window.openModal = (editId = null, parentId = null, isDeptArg = null) => {
+      if (!isEditMode) return; // Защита
       form.reset();
       const isEditing = !!editId;
       let isDepartment = false;
@@ -1062,6 +1058,7 @@
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!isEditMode) return;
       const editId = document.getElementById('nodeId').value;
       const isDepartment = document.getElementById('isDepartment').value === 'true';
       const newParentId = parentSelect.value || null;
@@ -1109,10 +1106,24 @@
       }
     });
 
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.innerHTML = `<span>${esc(msg)}</span>`;
+      if (type === 'success') toast.style.borderLeft = '4px solid #059669';
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
     window.addEventListener('resize', drawLines);
     
-    // Старт: проверяем пароль при загрузке
-    checkAuth();
+    // ✅ Старт приложения (сразу загружаем данные)
+    updateEditModeUI();
+    subscribeToData();
   </script>
 </body>
 </html>
