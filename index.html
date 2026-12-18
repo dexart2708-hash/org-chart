@@ -73,6 +73,34 @@
     @keyframes slideUp { from { opacity: 0; transform: translateY(20px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
     @keyframes cardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
+    /* ✨ АНИМАЦИИ СУПЕР-РУКОВОДИТЕЛЯ (СОБСТВЕННИКА) */
+    @keyframes superBorderFlow {
+      0% { background-position: 0% 50%, 0% 50%; }
+      50% { background-position: 0% 50%, 100% 50%; }
+      100% { background-position: 0% 50%, 0% 50%; }
+    }
+    @keyframes superGlowPulse {
+      0%, 100% {
+        box-shadow: 0 0 16px rgba(250, 204, 21, 0.55), 0 0 34px rgba(212, 160, 23, 0.25), var(--shadow-md);
+      }
+      50% {
+        box-shadow: 0 0 28px rgba(250, 204, 21, 0.95), 0 0 58px rgba(245, 158, 11, 0.5), var(--shadow-lg);
+      }
+    }
+    @keyframes badgeShine {
+      0% { background-position: 0% center; }
+      100% { background-position: 200% center; }
+    }
+    @keyframes crownFloat {
+      0%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
+      25% { transform: translateY(-2px) rotate(-6deg) scale(1.1); }
+      75% { transform: translateY(-1px) rotate(6deg) scale(1.1); }
+    }
+    @keyframes sheenSweep {
+      0% { transform: translateX(-160%) rotate(20deg); }
+      55%, 100% { transform: translateX(260%) rotate(20deg); }
+    }
+
     .header {
       position: absolute; top: 0; left: 0; right: 0; z-index: 100;
       display: flex; align-items: center; justify-content: space-between;
@@ -131,7 +159,7 @@
 
     .org-card.is-department { background: var(--accent-soft); border: 2px solid var(--accent); }
     
-    /* 👑 РУКОВОДИТЕЛЬ */
+    /* 👑 ОБЫЧНЫЙ РУКОВОДИТЕЛЬ */
     .org-card.is-manager {
       background: linear-gradient(180deg, var(--surface-solid) 0%, var(--accent-soft) 100%);
       border: 2px solid var(--accent);
@@ -161,6 +189,74 @@
       box-shadow: 0 2px 4px rgba(0,0,0,0.2);
       white-space: nowrap;
       z-index: 3;
+    }
+
+    /* 👑🔥 МЕГА-КАРТОЧКА СУПЕР РУКОВОДИТЕЛЯ / СОБСТВЕННИКА */
+    .org-card.is-super-manager {
+      border: 2.5px solid transparent !important;
+      background:
+        linear-gradient(160deg, #fffdf7, #fdf3d7, #faecc4) padding-box,
+        linear-gradient(120deg, #facc15, #d97706, #fef08a, #ffd700, #b45309, #fde047, #facc15) border-box !important;
+      background-size: 100% 100%, 300% 300% !important;
+      animation: superBorderFlow 3.2s linear infinite, superGlowPulse 2.6s ease-in-out infinite !important;
+      padding-top: 22px;
+      z-index: 15;
+      overflow: visible;
+    }
+    [data-theme="dark"] .org-card.is-super-manager {
+      background:
+        linear-gradient(160deg, #241b0c, #191308, #2a1f0e) padding-box,
+        linear-gradient(120deg, #facc15, #f59e0b, #fef08a, #ffd700, #b45309, #fde047, #facc15) border-box !important;
+      background-size: 100% 100%, 300% 300% !important;
+    }
+    /* Пробегающий блик по карточке */
+    .org-card.is-super-manager::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 55%;
+      background: linear-gradient(90deg, transparent, rgba(255, 240, 170, 0.38), transparent);
+      pointer-events: none;
+      border-radius: 9px;
+      clip-path: inset(0 round 9px);
+      animation: sheenSweep 4.2s ease-in-out infinite;
+    }
+    .org-card.is-super-manager .org-role {
+      color: var(--text);
+      font-weight: 800;
+      font-size: 0.92rem;
+      letter-spacing: -0.01em;
+    }
+    [data-theme="dark"] .org-card.is-super-manager .org-role {
+      color: #fff6d6;
+    }
+    .super-manager-badge {
+      position: absolute;
+      top: -14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, #b45309, #facc15, #fff9d6, #fde047, #facc15, #b45309);
+      background-size: 220% auto;
+      color: #1f1400;
+      font-size: 0.65rem;
+      font-weight: 900;
+      padding: 3px 12px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.9), 0 2px 6px rgba(0,0,0,0.35);
+      border: 1px solid #fff6c2;
+      white-space: nowrap;
+      z-index: 20;
+      animation: badgeShine 2.8s linear infinite;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .super-manager-badge .crown-icon {
+      display: inline-block;
+      font-size: 0.8rem;
+      animation: crownFloat 2.2s ease-in-out infinite;
     }
 
     .org-card.is-vacancy { border: 2px dashed #f59e0b; background: rgba(245, 158, 11, 0.05); opacity: 0.85; }
@@ -198,7 +294,7 @@
       position: absolute; top: -14px; right: -14px; display: flex; gap: 4px;
       opacity: 0; transition: opacity var(--transition), transform var(--transition); 
       background: var(--surface-solid); padding: 4px; border-radius: 8px; 
-      border: 1px solid var(--border); box-shadow: var(--shadow-sm); z-index: 5;
+      border: 1px solid var(--border); box-shadow: var(--shadow-sm); z-index: 25;
       transform: translateY(5px);
     }
     .org-card:hover .org-actions { opacity: 1; transform: translateY(0); }
@@ -233,7 +329,7 @@
 
     .modal-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(18,20,23,0.7); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 20px; opacity: 0; transition: opacity 0.3s ease; }
     .modal-overlay.visible { display: flex; opacity: 1; }
-    .modal { background: var(--surface-solid); border-radius: 16px; padding: 24px; width: 100%; max-width: 400px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); max-height: 90vh; overflow-y: auto; transform: scale(0.95); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    .modal { background: var(--surface-solid); border-radius: 16px; padding: 24px; width: 100%; max-width: 420px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); max-height: 90vh; overflow-y: auto; transform: scale(0.95); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
     .modal-overlay.visible .modal { transform: scale(1); }
     
     .modal-title { font-size: 1.125rem; font-weight: 700; margin-bottom: 16px; }
@@ -243,7 +339,7 @@
     input:focus, textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
     textarea { resize: vertical; min-height: 60px; }
     
-    .checkbox-field { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; cursor: pointer; }
+    .checkbox-field { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; cursor: pointer; }
     .checkbox-field input { width: auto; }
     .checkbox-field label { margin-bottom: 0; text-transform: none; font-size: 0.8125rem; color: var(--text); }
 
@@ -291,6 +387,24 @@
       display: block !important;
       background: #C89B3C !important;
       color: #ffffff !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body.exporting .org-card.is-super-manager {
+      background: #FFF7DB !important;
+      border: 3px solid #D4A017 !important;
+      box-shadow: 0 0 0 2px #FACC15 inset !important;
+      animation: none !important;
+    }
+    body.exporting .org-card.is-super-manager::after {
+      display: none !important;
+    }
+    body.exporting .super-manager-badge {
+      display: flex !important;
+      background: #B45309 !important;
+      color: #FFF9D6 !important;
+      border: 1px solid #FACC15 !important;
+      animation: none !important;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -380,9 +494,14 @@
           <input type="text" id="dept" placeholder="Например: Администрация">
         </div>
 
+        <div class="checkbox-field field-employee" id="fieldSuperManager">
+          <input type="checkbox" id="isSuperManager">
+          <label for="isSuperManager">👑 Собственник / Супер руководитель (мега-рамка)</label>
+        </div>
+
         <div class="checkbox-field field-employee" id="fieldManager">
           <input type="checkbox" id="isManager">
-          <label for="isManager">👑 Это руководитель (выделить рамкой)</label>
+          <label for="isManager">⭐ Руководитель (выделить рамкой)</label>
         </div>
 
         <div class="checkbox-field field-employee" id="fieldVacancy">
@@ -642,12 +761,15 @@
              </div>` 
           : '';
 
-        const managerBadgeHtml = (!node.isDepartment && node.isManager)
-          ? `<div class="manager-badge">★ Руководитель</div>`
-          : '';
+        const isSuper = !node.isDepartment && !!node.isSuperManager;
+        const isMgr = !node.isDepartment && !isSuper && !!node.isManager;
+
+        const superBadgeHtml = isSuper
+          ? `<div class="super-manager-badge"><span class="crown-icon">👑</span> Собственник</div>`
+          : (isMgr ? `<div class="manager-badge">★ Руководитель</div>` : '');
 
         const newHtml = `
-          ${managerBadgeHtml}
+          ${superBadgeHtml}
           ${node.isVacancy ? '<div class="vacancy-badge">Вакансия</div>' : ''}
           <div class="org-actions">
             <button class="add-btn" onclick="openModal(null, '${node.id}', false)" title="Добавить подчиненного">➕</button>
@@ -661,7 +783,7 @@
           ${collapseBtnHtml}
         `;
 
-        const classes = `org-card ${node.isDepartment ? 'is-department' : ''} ${(!node.isDepartment && node.isManager) ? 'is-manager' : ''} ${node.isVacancy ? 'is-vacancy' : ''} ${el && el.classList.contains('dragging') ? 'dragging' : ''} ${el && el.classList.contains('search-match') ? 'search-match' : ''} ${el && el.classList.contains('show-issues') ? 'show-issues' : ''}`;
+        const classes = `org-card ${node.isDepartment ? 'is-department' : ''} ${isSuper ? 'is-super-manager' : (isMgr ? 'is-manager' : '')} ${node.isVacancy ? 'is-vacancy' : ''} ${el && el.classList.contains('dragging') ? 'dragging' : ''} ${el && el.classList.contains('search-match') ? 'search-match' : ''} ${el && el.classList.contains('show-issues') ? 'show-issues' : ''}`;
 
         if (el) {
           if (isHidden) {
@@ -681,7 +803,7 @@
           if (!isHidden) {
             el = document.createElement('div');
             el.id = `node-${node.id}`;
-            el.className = `org-card new-node ${node.isDepartment ? 'is-department' : ''} ${(!node.isDepartment && node.isManager) ? 'is-manager' : ''} ${node.isVacancy ? 'is-vacancy' : ''}`;
+            el.className = `org-card new-node ${node.isDepartment ? 'is-department' : ''} ${isSuper ? 'is-super-manager' : (isMgr ? 'is-manager' : '')} ${node.isVacancy ? 'is-vacancy' : ''}`;
             el.style.left = `${node.x || 100}px`;
             el.style.top = `${node.y || 100}px`;
             el.innerHTML = newHtml;
@@ -697,7 +819,7 @@
       setTimeout(drawLines, 50);
     }
 
-    // ✅ ЧИСТАЯ ОТРИСОВКА ЛИНИЙ (горизонтальные шины сверху + вертикальные колонки внутри отделов)
+    // ✅ ЧИСТАЯ ОТРИСОВКА ЛИНИЙ
     function drawLines() {
       const svg = document.getElementById('lines');
       svg.innerHTML = '';
@@ -752,7 +874,6 @@
         });
         if (childRects.length === 0) return;
 
-        // Если родитель находится внутри вертикальной колонки отдела — рисуем вертикальную связь/шину
         if (parent._inColumn) {
           if (childRects.length === 1) {
             const c = childRects[0];
@@ -774,7 +895,6 @@
             });
           }
         } else {
-          // Верхний уровень (собственники / замы / отделы) — горизонтальная шина
           if (childRects.length === 1) {
             const c = childRects[0];
             if (Math.abs(p.cx - c.cx) < 10) {
@@ -886,13 +1006,11 @@
       }, 200);
     };
 
-    // ✅ НОВЫЙ АЛГОРИТМ ВЫРАВНИВАНИЯ:
-    // Собственники (ряд 1) -> Замы/Директора (ряд 2) -> Отделы (ряд 3)
-    // Под каждым отделом — вертикальная колонка руководителя и всех подчиненных.
+    // ✅ АЛГОРИТМ ВЫРАВНИВАНИЯ
     const V_GAP = 55;
     const H_GAP = 60;
     const ROOT_GAP = 100;
-    const SPINE_PAD = 44; // место справа внутри колонки под вертикальную линию
+    const SPINE_PAD = 44;
 
     function computeAndApplyLayout(writeToDb = false) {
       if (allNodes.length === 0) return;
@@ -939,7 +1057,6 @@
       const roots = childrenMap.get('') || [];
       roots.sort((a, b) => (a.x || 0) - (b.x || 0));
 
-      // 1. Измерение вертикальной колонки отдела
       function measureColumn(deptNode) {
         const colNodes = [];
         const dfs = (node) => {
@@ -965,13 +1082,11 @@
         };
       }
 
-      // 2. Измерение верхних уровней (собственники / замы)
       function measureTop(node, level) {
         const nw = sizes[node.id].w;
         const nh = sizes[node.id].h;
         const children = childrenMap.get(node.id) || [];
 
-        // Отделы или всё, что ниже 2-го уровня, становится вертикальной колонкой
         if (node.isDepartment || level >= 2) {
           return measureColumn(node);
         }
@@ -999,7 +1114,6 @@
       const founderMeasures = rootFounders.map(r => ({ node: r, measure: measureTop(r, 0) }));
       const deptMeasures = rootDepts.map(d => ({ node: d, measure: measureColumn(d) }));
 
-      // Вычисляем высоты рядов, чтобы все собственники, замы и отделы были на одной горизонтали
       let maxFounderH = 0;
       let maxDeputyH = 0;
       visibleNodes.forEach(n => {
@@ -1015,13 +1129,12 @@
         }
       });
 
-      const ROOT_Y = 100;
-      const DEPUTY_Y = ROOT_Y + Math.max(maxFounderH, 70) + 65;
-      const DEPT_Y = DEPUTY_Y + Math.max(maxDeputyH, 70) + 65;
+      const ROOT_Y = 110;
+      const DEPUTY_Y = ROOT_Y + Math.max(maxFounderH, 75) + 65;
+      const DEPT_Y = DEPUTY_Y + Math.max(maxDeputyH, 75) + 65;
 
       const newPos = {};
 
-      // 3. Размещение вертикальной колонки отдела
       function placeColumn(node, colX, yTop, measure) {
         const colW = measure.w;
         const cardCenterX = colX + (colW - SPINE_PAD) / 2;
@@ -1041,7 +1154,6 @@
         });
       }
 
-      // 4. Размещение верхних уровней
       function placeTop(node, x, y, level, measure) {
         const nw = sizes[node.id].w;
 
@@ -1061,7 +1173,6 @@
           return;
         }
 
-        // type === 'row'
         newPos[node.id] = {
           x: Math.round(x + measure.w / 2 - nw / 2),
           y: Math.round(y)
@@ -1082,7 +1193,6 @@
         });
       }
 
-      // 5. Сборка верхнеуровневых блоков (сопоставляем одинокого собственника с корневым отделом)
       const blocks = [];
       const usedDeptIdx = new Set();
 
@@ -1115,7 +1225,6 @@
         if (block.type === 'paired') {
           const fm = block.founder;
           const dm = block.dept;
-          // Собственник по центру над корневым отделом
           const founderX = curRootX + (block.w - fm.measure.w) / 2;
           placeTop(fm.node, founderX, ROOT_Y, 0, fm.measure);
           placeColumn(dm.node, curRootX, DEPT_Y, dm.measure);
@@ -1127,7 +1236,6 @@
         curRootX += block.w + ROOT_GAP;
       });
 
-      // 6. Применяем координаты к DOM и собираем batch-обновления
       const batchUpdates = [];
       visibleNodes.forEach(n => {
         const pos = newPos[n.id];
@@ -1349,12 +1457,14 @@
           document.getElementById('issues').value = node.issues || '';
           document.getElementById('isVacancy').checked = !!node.isVacancy;
           document.getElementById('isManager').checked = !!node.isManager;
+          document.getElementById('isSuperManager').checked = !!node.isSuperManager;
         }
       } else {
         isDepartment = !!isDeptArg;
         document.getElementById('modalTitle').textContent = isDepartment ? 'Новый Отдел' : 'Новый сотрудник';
         document.getElementById('isVacancy').checked = false;
         document.getElementById('isManager').checked = false;
+        document.getElementById('isSuperManager').checked = false;
       }
 
       document.getElementById('nodeId').value = editId || '';
@@ -1385,7 +1495,7 @@
         document.querySelectorAll('.field-employee').forEach(el => el.style.display = 'none');
       } else {
         document.getElementById('labelRole').textContent = 'Должность *';
-        document.getElementById('role').placeholder = 'Например: Менеджер';
+        document.getElementById('role').placeholder = 'Например: Собственник бизнеса';
         document.querySelectorAll('.field-employee').forEach(el => el.style.display = 'flex');
       }
       
@@ -1410,7 +1520,8 @@
       const isDepartment = document.getElementById('isDepartment').value === 'true';
       const newParentId = parentSelect.value || null;
       const isVacancy = document.getElementById('isVacancy').checked;
-      const isManager = isDepartment ? false : document.getElementById('isManager').checked;
+      const isSuperManager = isDepartment ? false : document.getElementById('isSuperManager').checked;
+      const isManager = isDepartment ? false : (!isSuperManager && document.getElementById('isManager').checked);
       
       const data = {
         role: document.getElementById('role').value.trim(),
@@ -1420,7 +1531,8 @@
         parentId: newParentId,
         isDepartment: isDepartment,
         isVacancy: isVacancy,
-        isManager: isManager
+        isManager: isManager,
+        isSuperManager: isSuperManager
       };
 
       const btn = document.getElementById('submitBtn');
@@ -1473,7 +1585,6 @@
 
     window.addEventListener('resize', drawLines);
     
-    // ✅ Старт приложения
     updateEditModeUI();
     subscribeToData();
   </script>
