@@ -130,6 +130,39 @@
     .org-card.search-match { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.3); }
 
     .org-card.is-department { background: var(--accent-soft); border: 2px solid var(--accent); }
+    
+    /* 👑 РУКОВОДИТЕЛЬ */
+    .org-card.is-manager {
+      background: linear-gradient(180deg, var(--surface-solid) 0%, var(--accent-soft) 100%);
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 0 3px rgba(200, 155, 60, 0.22), var(--shadow-md);
+      padding-top: 15px;
+    }
+    .org-card.is-manager::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      border-radius: 8px 8px 0 0;
+      background: linear-gradient(90deg, var(--accent), #F5D77F, var(--accent));
+    }
+    .manager-badge {
+      position: absolute;
+      top: -10px;
+      left: 12px;
+      background: linear-gradient(180deg, #D4AF37, #B58E2A);
+      color: #fff;
+      font-size: 0.6rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      white-space: nowrap;
+      z-index: 3;
+    }
+
     .org-card.is-vacancy { border: 2px dashed #f59e0b; background: rgba(245, 158, 11, 0.05); opacity: 0.85; }
     .vacancy-badge { position: absolute; top: -10px; left: -10px; background: #f59e0b; color: #fff; font-size: 0.625rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; text-transform: uppercase; }
 
@@ -234,6 +267,7 @@
       --border: #999999 !important;
       --line-color: #444444 !important;
       --accent: #C89B3C !important;
+      --accent-soft: #F9F3E6 !important;
     }
     body.exporting .org-actions,
     body.exporting .collapse-btn,
@@ -249,6 +283,18 @@
     body.exporting .org-card.is-department {
       background: #F9F3E6 !important;
       border: 2px solid #C89B3C !important;
+    }
+    body.exporting .org-card.is-manager {
+      background: #FFFBF0 !important;
+      border: 2.5px solid #C89B3C !important;
+      box-shadow: none !important;
+    }
+    body.exporting .manager-badge {
+      display: block !important;
+      background: #C89B3C !important;
+      color: #ffffff !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     body.exporting .org-card.is-vacancy {
       border: 2px dashed #f59e0b !important;
@@ -337,6 +383,11 @@
           <input type="text" id="dept" placeholder="Например: Администрация">
         </div>
 
+        <div class="checkbox-field field-employee" id="fieldManager">
+          <input type="checkbox" id="isManager">
+          <label for="isManager">👑 Это руководитель (выделить рамкой)</label>
+        </div>
+
         <div class="checkbox-field field-employee" id="fieldVacancy">
           <input type="checkbox" id="isVacancy">
           <label for="isVacancy">Это вакансия (место свободно)</label>
@@ -398,6 +449,8 @@
     let unsubscribe = null;
     let zoom = 1;
     let deletedNodes = [];
+    let initialLayoutDone = false;
+    let isAutoLayoutRunning = false;
 
     // ✅ ЛОГИКА ПЕРЕКЛЮЧЕНИЯ РЕЖИМОВ
     const editToggleBtn = document.getElementById('editToggleBtn');
@@ -459,6 +512,7 @@
       const next = current === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('theme', next);
+      setTimeout(drawLines, 100);
     });
 
     // Масштабирование
@@ -466,6 +520,7 @@
       zoom = Math.max(0.3, Math.min(newZoom, 2));
       document.getElementById('canvas').style.transform = `scale(${zoom})`;
       document.getElementById('zoomLevel').textContent = Math.round(zoom * 100) + '%';
+      setTimeout(drawLines, 320);
     }
     document.getElementById('zoomInBtn').addEventListener('click', () => setZoom(zoom + 0.1));
     document.getElementById('zoomOutBtn').addEventListener('click', () => setZoom(zoom - 0.1));
@@ -522,6 +577,11 @@
       unsubscribe = onSnapshot(q, snapshot => {
         allNodes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         renderTree();
+
+        if (!initialLayoutDone && allNodes.length > 0) {
+          initialLayoutDone = true;
+          setTimeout(() => runAutoLayout(true), 600);
+        }
       }, err => {
         console.error(err);
         alert("Ошибка Firebase: " + err.message);
@@ -585,7 +645,12 @@
              </div>` 
           : '';
 
+        const managerBadgeHtml = (!node.isDepartment && node.isManager)
+          ? `<div class="manager-badge">★ Руководитель</div>`
+          : '';
+
         const newHtml = `
+          ${managerBadgeHtml}
           ${node.isVacancy ? '<div class="vacancy-badge">Вакансия</div>' : ''}
           <div class="org-actions">
             <button class="add-btn" onclick="openModal(null, '${node.id}', false)" title="Добавить подчиненного">➕</button>
@@ -599,6 +664,8 @@
           ${collapseBtnHtml}
         `;
 
+        const classes = `org-card ${node.isDepartment ? 'is-department' : ''} ${(!node.isDepartment && node.isManager) ? 'is-manager' : ''} ${node.isVacancy ? 'is-vacancy' : ''} ${el && el.classList.contains('dragging') ? 'dragging' : ''} ${el && el.classList.contains('search-match') ? 'search-match' : ''} ${el && el.classList.contains('show-issues') ? 'show-issues' : ''}`;
+
         if (el) {
           if (isHidden) {
             el.style.display = 'none';
@@ -611,13 +678,13 @@
             if (el.innerHTML.trim() !== newHtml.trim()) {
               el.innerHTML = newHtml;
             }
-            el.className = `org-card ${node.isDepartment ? 'is-department' : ''} ${node.isVacancy ? 'is-vacancy' : ''} ${el.classList.contains('dragging') ? 'dragging' : ''} ${el.classList.contains('search-match') ? 'search-match' : ''} ${el.classList.contains('show-issues') ? 'show-issues' : ''}`;
+            el.className = classes;
           }
         } else {
           if (!isHidden) {
             el = document.createElement('div');
             el.id = `node-${node.id}`;
-            el.className = `org-card new-node ${node.isDepartment ? 'is-department' : ''} ${node.isVacancy ? 'is-vacancy' : ''}`;
+            el.className = `org-card new-node ${node.isDepartment ? 'is-department' : ''} ${(!node.isDepartment && node.isManager) ? 'is-manager' : ''} ${node.isVacancy ? 'is-vacancy' : ''}`;
             el.style.left = `${node.x || 100}px`;
             el.style.top = `${node.y || 100}px`;
             el.innerHTML = newHtml;
@@ -633,6 +700,7 @@
       setTimeout(drawLines, 50);
     }
 
+    // ✅ ОТРИСОВКА ЛИНИЙ С ПОДДЕРЖКОЙ ВЕРТИКАЛЬНЫХ КОЛОНОК И МАСШТАБА
     function drawLines() {
       const svg = document.getElementById('lines');
       svg.innerHTML = '';
@@ -645,42 +713,85 @@
         }
       });
 
-      allNodes.forEach(node => {
-        if (!node.parentId || hiddenIds.has(node.id)) return;
-        const parent = allNodes.find(n => n.id === node.parentId);
-        if (!parent) return;
+      const canvasRect = document.getElementById('canvas').getBoundingClientRect();
+      const getRect = (el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          left: (r.left - canvasRect.left) / zoom,
+          top: (r.top - canvasRect.top) / zoom,
+          right: (r.right - canvasRect.left) / zoom,
+          bottom: (r.bottom - canvasRect.top) / zoom,
+          width: r.width / zoom,
+          height: r.height / zoom,
+          cx: ((r.left - canvasRect.left) + r.width / 2) / zoom,
+          cy: ((r.top - canvasRect.top) + r.height / 2) / zoom
+        };
+      };
 
-        const pEl = document.getElementById(`node-${parent.id}`);
-        const cEl = document.getElementById(`node-${node.id}`);
-        if (!pEl || !cEl) return;
-
-        const pRect = pEl.getBoundingClientRect();
-        const cRect = cEl.getBoundingClientRect();
-        const canvasRect = document.getElementById('canvas').getBoundingClientRect();
-
-        const px = pRect.left - canvasRect.left + pRect.width / 2;
-        const py = pRect.top - canvasRect.top + pRect.height / 2;
-        const cx = cRect.left - canvasRect.left + cRect.width / 2;
-        const cy = cRect.top - canvasRect.top + cRect.height / 2;
-
-        let pathD = '';
-        if (Math.abs(py - cy) > Math.abs(px - cx)) {
-          const startY = py < cy ? pRect.bottom - canvasRect.top : pRect.top - canvasRect.top;
-          const endY = py < cy ? cRect.top - canvasRect.top : cRect.bottom - canvasRect.top;
-          pathD = `M ${px} ${startY} V ${(startY + endY) / 2} H ${cx} V ${endY}`;
-        } else {
-          const startX = px < cx ? pRect.right - canvasRect.left : pRect.left - canvasRect.left;
-          const endX = px < cx ? cRect.left - canvasRect.left : cRect.right - canvasRect.left;
-          pathD = `M ${startX} ${py} H ${(startX + endX) / 2} V ${cy} H ${endX}`;
-        }
-
+      const addPath = (d) => {
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', pathD);
+        path.setAttribute('d', d);
         path.setAttribute('fill', 'none');
         path.setAttribute('stroke', 'var(--line-color)');
         path.setAttribute('stroke-width', '2');
         path.setAttribute('stroke-linejoin', 'round');
+        path.setAttribute('stroke-linecap', 'round');
         svg.appendChild(path);
+      };
+
+      allNodes.forEach(parent => {
+        if (hiddenIds.has(parent.id)) return;
+        const children = allNodes.filter(n => n.parentId === parent.id && !hiddenIds.has(n.id));
+        if (children.length === 0) return;
+
+        const pEl = document.getElementById(`node-${parent.id}`);
+        if (!pEl) return;
+        const p = getRect(pEl);
+
+        const childRects = [];
+        children.forEach(child => {
+          const cEl = document.getElementById(`node-${child.id}`);
+          if (cEl) childRects.push(getRect(cEl));
+        });
+        if (childRects.length === 0) return;
+
+        // Проверяем, выстроены ли подчиненные вертикально друг под другом
+        const xs = childRects.map(c => c.cx);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const isVerticalStack = (maxX - minX) < 35;
+
+        if (childRects.length === 1) {
+          const c = childRects[0];
+          if (Math.abs(p.cx - c.cx) < 10) {
+            // Прямая вертикальная линия
+            addPath(`M ${p.cx} ${p.bottom} V ${c.top}`);
+          } else {
+            // Ортогональная линия
+            const midY = (p.bottom + c.top) / 2;
+            addPath(`M ${p.cx} ${p.bottom} V ${midY} H ${c.cx} V ${c.top}`);
+          }
+        } else if (isVerticalStack) {
+          // Вертикальная колонка: боковая шина справа
+          const busY = p.bottom + 20;
+          const maxRight = Math.max(p.right, ...childRects.map(c => c.right));
+          const spineX = maxRight + 24;
+          const lastCY = childRects[childRects.length - 1].cy;
+
+          addPath(`M ${p.cx} ${p.bottom} V ${busY} H ${spineX} V ${lastCY}`);
+          childRects.forEach(c => {
+            addPath(`M ${spineX} ${c.cy} H ${c.right}`);
+          });
+        } else {
+          // Горизонтальное расположение подчиненных
+          const minChildTop = Math.min(...childRects.map(c => c.top));
+          const busY = p.bottom + Math.max(20, (minChildTop - p.bottom) / 2);
+          addPath(`M ${p.cx} ${p.bottom} V ${busY}`);
+          addPath(`M ${Math.min(...xs)} ${busY} H ${Math.max(...xs)}`);
+          childRects.forEach(c => {
+            addPath(`M ${c.cx} ${busY} V ${c.top}`);
+          });
+        }
       });
     }
 
@@ -691,7 +802,6 @@
       let wasDragged = false;
 
       el.addEventListener('pointerdown', (e) => {
-        // ✅ Блокируем перетаскивание в режиме просмотра
         if (!isEditMode) return;
         if (e.target.closest('.org-actions') || e.target.closest('.collapse-btn')) return;
         e.preventDefault();
@@ -751,7 +861,6 @@
         el.releasePointerCapture(e.pointerId);
       });
 
-      // ✅ Для режима просмотра на ПК: клик для раскрытия вопросов
       el.addEventListener('click', (e) => {
         if (isEditMode) return;
         if (e.target.closest('.org-actions') || e.target.closest('.collapse-btn')) return;
@@ -766,78 +875,115 @@
 
     window.toggleCollapse = async (id, isCollapsed) => {
       await updateDoc(doc(db, COLLECTION, id), { collapsed: isCollapsed });
-      setTimeout(drawLines, 300);
+      setTimeout(() => {
+        drawLines();
+        setTimeout(() => runAutoLayout(true), 350);
+      }, 200);
     };
 
-    // Auto-Layout
-    document.getElementById('autoLayoutBtn').addEventListener('click', async () => {
-      if (!isEditMode || allNodes.length === 0) return;
-      
+    // ✅ НОВЫЙ АЛГОРИТМ ВЫРАВНИВАНИЯ: СТРОГО ДРУГ ПОД ДРУГОМ ОТ РУКОВОДИТЕЛЯ
+    async function runAutoLayout(silent = false) {
+      if (isAutoLayoutRunning || allNodes.length === 0) return;
+      isAutoLayoutRunning = true;
+
       const btn = document.getElementById('autoLayoutBtn');
       const oldText = btn.textContent;
-      btn.textContent = '⏳...';
-      btn.disabled = true;
+      if (!silent) {
+        btn.textContent = '⏳...';
+        btn.disabled = true;
+      }
 
       try {
+        // 1. Измеряем реальные размеры карточек
         const nodeSizes = {};
         allNodes.forEach(n => {
           const el = document.getElementById(`node-${n.id}`);
-          if (el) nodeSizes[n.id] = { w: el.offsetWidth, h: el.offsetHeight };
-          else nodeSizes[n.id] = { w: 200, h: 100 };
+          if (el) {
+            nodeSizes[n.id] = { w: el.offsetWidth, h: el.offsetHeight };
+          } else {
+            nodeSizes[n.id] = { w: 200, h: 100 };
+          }
         });
 
-        const H_GAP = 30, V_GAP = 80;
+        // 2. Строим карту детей и сортируем (сверху вниз / слева направо)
+        const childrenMap = new Map();
+        allNodes.forEach(n => {
+          const pid = n.parentId || '';
+          if (!childrenMap.has(pid)) childrenMap.set(pid, []);
+          childrenMap.get(pid).push(n);
+        });
 
-        function calcWidth(nodeId) {
-          const children = allNodes.filter(n => n.parentId === nodeId);
-          if (children.length === 0) return nodeSizes[nodeId].w;
-          let totalWidth = 0;
-          children.forEach((c, idx) => {
-            totalWidth += calcWidth(c.id);
-            if (idx < children.length - 1) totalWidth += H_GAP;
+        childrenMap.forEach(list => {
+          list.sort((a, b) => {
+            const dy = (a.y || 0) - (b.y || 0);
+            if (Math.abs(dy) > 5) return dy;
+            return (a.x || 0) - (b.x || 0);
           });
-          return Math.max(nodeSizes[nodeId].w, totalWidth);
-        }
+        });
 
-        function setPositions(nodeId, startX, startY) {
-          const node = allNodes.find(n => n.id === nodeId);
-          const children = allNodes.filter(n => n.parentId === nodeId);
-          const subtreeWidth = calcWidth(nodeId);
-          const nodeW = nodeSizes[nodeId].w;
+        // 3. Находим корневые элементы
+        const nodeIds = new Set(allNodes.map(n => n.id));
+        const roots = allNodes.filter(n => !n.parentId || !nodeIds.has(n.parentId));
+        roots.sort((a, b) => (a.x || 0) - (b.x || 0));
 
-          node.x = startX + (subtreeWidth / 2) - (nodeW / 2);
-          node.y = startY;
+        const START_X = 120;
+        const START_Y = 100;
+        const COL_GAP = 90;
+        const V_GAP = 55;
 
-          let currentX = startX;
-          children.forEach(child => {
-            const childWidth = calcWidth(child.id);
-            setPositions(child.id, currentX, startY + nodeSizes[nodeId].h + V_GAP);
-            currentX += childWidth + H_GAP;
-          });
-        }
+        let currentX = START_X;
+        const newPositions = {};
 
-        const roots = allNodes.filter(n => !n.parentId);
-        let currentX = 100;
-        
+        // 4. Для каждого корня формируем вертикальную колонку (DFS preorder)
         roots.forEach(root => {
-          setPositions(root.id, currentX, 100);
-          currentX += calcWidth(root.id) + H_GAP * 2;
+          const colNodes = [];
+          const dfs = (node) => {
+            colNodes.push(node);
+            const ch = childrenMap.get(node.id) || [];
+            ch.forEach(dfs);
+          };
+          dfs(root);
+
+          const maxW = Math.max(...colNodes.map(n => nodeSizes[n.id].w));
+          const colCenter = currentX + maxW / 2;
+
+          let curY = START_Y;
+          colNodes.forEach(node => {
+            const sz = nodeSizes[node.id];
+            const x = Math.round(colCenter - sz.w / 2);
+            const y = Math.round(curY);
+            newPositions[node.id] = { x, y };
+            node.x = x;
+            node.y = y;
+            curY += sz.h + V_GAP;
+          });
+
+          currentX += maxW + COL_GAP;
         });
 
+        // 5. Сохраняем в Firestore одним batch
         const batch = writeBatch(db);
         allNodes.forEach(node => {
-          batch.update(doc(db, COLLECTION, node.id), { x: node.x, y: node.y });
+          const pos = newPositions[node.id];
+          if (pos) {
+            batch.update(doc(db, COLLECTION, node.id), { x: pos.x, y: pos.y });
+          }
         });
         await batch.commit();
 
       } catch (err) {
         console.error(err);
-        alert('Ошибка при выравнивании');
+        if (!silent) alert('Ошибка при выравнивании: ' + err.message);
       } finally {
-        btn.textContent = oldText;
-        btn.disabled = false;
+        isAutoLayoutRunning = false;
+        if (!silent) {
+          btn.textContent = oldText;
+          btn.disabled = false;
+        }
       }
-    });
+    }
+
+    document.getElementById('autoLayoutBtn').addEventListener('click', () => runAutoLayout(false));
 
     // Удаление (с Undo)
     window.deleteNode = (id) => {
@@ -883,6 +1029,7 @@
             await batch.commit();
             toast.remove();
             deletedNodes = deletedNodes.filter(t => t.id !== trashId);
+            setTimeout(() => runAutoLayout(true), 500);
           } catch (err) { console.error(err); }
         }
       }, 5000);
@@ -904,6 +1051,72 @@
       });
     };
 
+    // ✅ ПОДГОТОВКА DOM ПЕРЕД ЭКСПОРТОМ (чтобы развёрнутые "вопросы" не перекрывали друг друга)
+    function adjustDomForExport() {
+      const savedPositions = new Map();
+      allNodes.forEach(n => {
+        const el = document.getElementById(`node-${n.id}`);
+        if (el) savedPositions.set(n.id, { left: el.style.left, top: el.style.top });
+      });
+
+      const childrenMap = new Map();
+      allNodes.forEach(n => {
+        const pid = n.parentId || '';
+        if (!childrenMap.has(pid)) childrenMap.set(pid, []);
+        childrenMap.get(pid).push(n);
+      });
+      childrenMap.forEach(list => list.sort((a, b) => (a.y || 0) - (b.y || 0) || (a.x || 0) - (b.x || 0)));
+
+      const nodeIds = new Set(allNodes.map(n => n.id));
+      const roots = allNodes.filter(n => !n.parentId || !nodeIds.has(n.parentId));
+      roots.sort((a, b) => (a.x || 0) - (b.x || 0));
+
+      let currentX = 120;
+      roots.forEach(root => {
+        const col = [];
+        const dfs = (node) => {
+          col.push(node);
+          (childrenMap.get(node.id) || []).forEach(dfs);
+        };
+        dfs(root);
+
+        const widths = col.map(n => {
+          const el = document.getElementById(`node-${n.id}`);
+          return el ? el.offsetWidth : 200;
+        });
+        const maxW = Math.max(...widths);
+        const centerX = currentX + maxW / 2;
+
+        let curY = 100;
+        col.forEach(n => {
+          const el = document.getElementById(`node-${n.id}`);
+          if (!el) return;
+          const w = el.offsetWidth;
+          const h = el.offsetHeight;
+          el.style.left = `${Math.round(centerX - w / 2)}px`;
+          el.style.top = `${Math.round(curY)}px`;
+          curY += h + 55;
+        });
+
+        currentX += maxW + 90;
+      });
+
+      drawLines();
+      return savedPositions;
+    }
+
+    function restoreDomPositions(savedPositions) {
+      if (!savedPositions) return;
+      savedPositions.forEach((pos, id) => {
+        const el = document.getElementById(`node-${id}`);
+        if (el) {
+          el.style.left = pos.left;
+          el.style.top = pos.top;
+        }
+      });
+      drawLines();
+    }
+
     // Экспорт в PDF
     document.getElementById('exportBtn').addEventListener('click', () => {
       if (allNodes.length === 0) return;
@@ -912,72 +1125,77 @@
       const oldText = btn.innerHTML;
       btn.innerHTML = '⏳...';
       
-      const oldZoom = zoom;
       document.getElementById('canvas').style.transform = 'scale(1)';
       document.body.classList.add('exporting');
 
       document.querySelectorAll('.org-card').forEach(el => el.classList.add('show-issues'));
       
       setTimeout(() => {
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        
-        allNodes.forEach(node => {
-          const el = document.getElementById(`node-${node.id}`);
-          if (el) {
-            const x = node.x || 0;
-            const y = node.y || 0;
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            maxX = Math.max(maxX, x + el.offsetWidth);
-            maxY = Math.max(maxY, y + el.offsetHeight);
-          }
-        });
+        const savedPositions = adjustDomForExport();
 
-        const padding = 50;
-        minX -= padding; minY -= padding;
-        const cropWidth = (maxX - minX) + padding;
-        const cropHeight = (maxY - minY) + padding;
-
-        const element = document.getElementById('canvas');
-        
-        const opt = {
-          margin: 0,
-          filename: 'org_structure.pdf',
-          image: { type: 'jpeg', quality: 1 },
-          html2canvas: { 
-            scale: 2, 
-            useCORS: true, 
-            logging: false,
-            x: minX,
-            y: minY,
-            width: cropWidth,
-            height: cropHeight,
-            scrollX: 0,
-            scrollY: 0,
-            windowWidth: document.documentElement.scrollWidth,
-            windowHeight: document.documentElement.scrollHeight
-          },
-          jsPDF: { 
-            unit: 'px', 
-            format: [cropWidth, cropHeight], 
-            orientation: cropWidth > cropHeight ? 'landscape' : 'portrait' 
-          }
-        };
-
-        html2pdf().set(opt).from(element).save().then(() => {
-          btn.innerHTML = oldText;
-          document.body.classList.remove('exporting');
-          document.getElementById('canvas').style.transform = `scale(${zoom})`;
-          document.querySelectorAll('.org-card').forEach(el => {
-            if (!el.matches(':hover')) el.classList.remove('show-issues');
+        setTimeout(() => {
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          
+          allNodes.forEach(node => {
+            const el = document.getElementById(`node-${node.id}`);
+            if (el) {
+              const x = parseFloat(el.style.left) || 0;
+              const y = parseFloat(el.style.top) || 0;
+              minX = Math.min(minX, x);
+              minY = Math.min(minY, y);
+              maxX = Math.max(maxX, x + el.offsetWidth);
+              maxY = Math.max(maxY, y + el.offsetHeight);
+            }
           });
-        }).catch(e => {
-          alert("Ошибка экспорта: " + e.message);
-          btn.innerHTML = oldText;
-          document.body.classList.remove('exporting');
-          document.getElementById('canvas').style.transform = `scale(${zoom})`;
-        });
-      }, 400);
+
+          const padding = 50;
+          minX -= padding; minY -= padding;
+          const cropWidth = (maxX - minX) + padding;
+          const cropHeight = (maxY - minY) + padding;
+
+          const element = document.getElementById('canvas');
+          
+          const opt = {
+            margin: 0,
+            filename: 'org_structure.pdf',
+            image: { type: 'jpeg', quality: 1 },
+            html2canvas: { 
+              scale: 2, 
+              useCORS: true, 
+              logging: false,
+              x: minX,
+              y: minY,
+              width: cropWidth,
+              height: cropHeight,
+              scrollX: 0,
+              scrollY: 0,
+              windowWidth: document.documentElement.scrollWidth,
+              windowHeight: document.documentElement.scrollHeight
+            },
+            jsPDF: { 
+              unit: 'px', 
+              format: [cropWidth, cropHeight], 
+              orientation: cropWidth > cropHeight ? 'landscape' : 'portrait' 
+            }
+          };
+
+          html2pdf().set(opt).from(element).save().then(() => {
+            btn.innerHTML = oldText;
+            document.body.classList.remove('exporting');
+            document.getElementById('canvas').style.transform = `scale(${zoom})`;
+            restoreDomPositions(savedPositions);
+            document.querySelectorAll('.org-card').forEach(el => {
+              if (!el.matches(':hover')) el.classList.remove('show-issues');
+            });
+          }).catch(e => {
+            alert("Ошибка экспорта: " + e.message);
+            btn.innerHTML = oldText;
+            document.body.classList.remove('exporting');
+            document.getElementById('canvas').style.transform = `scale(${zoom})`;
+            restoreDomPositions(savedPositions);
+          });
+        }, 150);
+      }, 350);
     });
 
     document.getElementById('printBtn').addEventListener('click', () => window.print());
@@ -988,7 +1206,7 @@
     const parentSelect = document.getElementById('parentId');
 
     window.openModal = (editId = null, parentId = null, isDeptArg = null) => {
-      if (!isEditMode) return; // Защита
+      if (!isEditMode) return;
       form.reset();
       const isEditing = !!editId;
       let isDepartment = false;
@@ -1003,11 +1221,13 @@
           document.getElementById('dept').value = node.dept || '';
           document.getElementById('issues').value = node.issues || '';
           document.getElementById('isVacancy').checked = !!node.isVacancy;
+          document.getElementById('isManager').checked = !!node.isManager;
         }
       } else {
         isDepartment = !!isDeptArg;
         document.getElementById('modalTitle').textContent = isDepartment ? 'Новый Отдел' : 'Новый сотрудник';
         document.getElementById('isVacancy').checked = false;
+        document.getElementById('isManager').checked = false;
       }
 
       document.getElementById('nodeId').value = editId || '';
@@ -1063,6 +1283,7 @@
       const isDepartment = document.getElementById('isDepartment').value === 'true';
       const newParentId = parentSelect.value || null;
       const isVacancy = document.getElementById('isVacancy').checked;
+      const isManager = isDepartment ? false : document.getElementById('isManager').checked;
       
       const data = {
         role: document.getElementById('role').value.trim(),
@@ -1071,7 +1292,8 @@
         issues: isDepartment ? '' : document.getElementById('issues').value.trim(),
         parentId: newParentId,
         isDepartment: isDepartment,
-        isVacancy: isVacancy
+        isVacancy: isVacancy,
+        isManager: isManager
       };
 
       const btn = document.getElementById('submitBtn');
@@ -1083,14 +1305,18 @@
           const node = allNodes.find(n => n.id === editId);
           if (node.parentId !== newParentId && newParentId) {
             const newParent = allNodes.find(n => n.id === newParentId);
-            if (newParent) { data.x = (newParent.x || 100) + 20; data.y = (newParent.y || 100) + 150; }
+            if (newParent) { data.x = (newParent.x || 100); data.y = (newParent.y || 100) + 150; }
           }
           await updateDoc(doc(db, COLLECTION, editId), data);
         } else {
           if (newParentId) {
             const parent = allNodes.find(n => n.id === newParentId);
-            if (parent) { data.x = (parent.x || 100) + (Math.random() * 40 - 20); data.y = (parent.y || 100) + 150; }
-            else { data.x = 300; data.y = 100; }
+            if (parent) {
+              const desc = getDescendants(newParentId).map(id => allNodes.find(n => n.id === id)).filter(Boolean);
+              const maxY = desc.reduce((m, n) => Math.max(m, n.y || 0), parent.y || 100);
+              data.x = parent.x || 100;
+              data.y = maxY + 140;
+            } else { data.x = 300; data.y = 100; }
           } else { data.x = 300; data.y = 100; }
           
           data.createdAt = serverTimestamp();
@@ -1098,6 +1324,7 @@
           await addDoc(collection(db, COLLECTION), data);
         }
         modal.classList.remove('visible');
+        setTimeout(() => runAutoLayout(true), 600);
       } catch (err) {
         alert('Ошибка: ' + err.message);
       } finally {
@@ -1121,17 +1348,18 @@
 
     window.addEventListener('resize', drawLines);
     
-    // ✅ Старт приложения (сразу загружаем данные)
+    // ✅ Старт приложения
     updateEditModeUI();
     subscribeToData();
   </script>
+
   <!-- ❄️ НОВОГОДНИЙ СНЕГОПАД ❄️ -->
 <style>
   #snow-container {
     position: fixed;
     top: 0; left: 0;
     width: 100vw; height: 100vh;
-    pointer-events: none; /* Чтобы снежинки не мешали кликам */
+    pointer-events: none;
     z-index: 99999;
     overflow: hidden;
   }
@@ -1142,10 +1370,8 @@
     font-family: Arial, sans-serif;
     user-select: none;
     pointer-events: none;
-    /* Плавное падение и покачивание */
     animation: fall linear infinite, sway ease-in-out infinite alternate;
   }
-  /* Немного размытия для объема (кроме Safari, если тормозит) */
   @supports (filter: blur(1px)) {
     .snowflake { filter: drop-shadow(0 0 2px rgba(255,255,255,0.8)); }
   }
@@ -1153,71 +1379,4 @@
     to { transform: translateY(105vh); }
   }
   @keyframes sway {
-    from { margin-left: -15px; }
-    to { margin-left: 15px; }
-  }
-  
-  /* Уважаем настройки пользователя, если он отключил анимации */
-  @media (prefers-reduced-motion: reduce) {
-    #snow-container { display: none; }
-  }
-</style>
-
-<div id="snow-container"></div>
-
-<script>
-  (function() {
-    // Если хотите выключить снег, просто закомментируйте эту строку или удалите весь блок
-    const SNOWFLAKES_COUNT = 40; 
-    
-    const container = document.getElementById('snow-container');
-    const snowflakeChars = ['❅', '❆', '❄', '•']; // Разные символы
-
-    // Не запускаем снег, если включен экспорт в PDF (чтобы не было на картинке)
-    const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        if (mutation.attributeName === 'class') {
-          if (document.body.classList.contains('exporting')) {
-            container.style.display = 'none';
-          } else {
-            container.style.display = 'block';
-          }
-        }
-      });
-    });
-    observer.observe(document.body, { attributes: true });
-
-    function createSnowflakes() {
-      for (let i = 0; i < SNOWFLAKES_COUNT; i++) {
-        const flake = document.createElement('div');
-        flake.className = 'snowflake';
-        
-        // Случайный символ
-        flake.innerText = snowflakeChars[Math.floor(Math.random() * snowflakeChars.length)];
-        
-        // Случайная позиция по горизонтали (0 - 100vw)
-        flake.style.left = Math.random() * 100 + 'vw';
-        
-        // Случайный размер (10px - 25px)
-        flake.style.fontSize = (Math.random() * 15 + 10) + 'px';
-        
-        // Случайная прозрачность (0.3 - 1)
-        flake.style.opacity = (Math.random() * 0.7 + 0.3);
-        
-        // Случайная скорость падения (5s - 15s)
-        const fallDuration = Math.random() * 10 + 5;
-        flake.style.animationDuration = `${fallDuration}s, ${Math.random() * 2 + 1}s`;
-        
-        // Случайная задержка перед началом падения (0s - 15s), чтобы снежинки начали падать не все сразу
-        flake.style.animationDelay = `-${Math.random() * 15}s, 0s`;
-        
-        container.appendChild(flake);
-      }
-    }
-
-    createSnowflakes();
-  })();
-</script>
-<!-- ❄️ КОНЕЦ СНЕГОПАДА ❄️ -->
-</body>
-</html>
+    from { margin-left: -15
