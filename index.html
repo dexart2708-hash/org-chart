@@ -1138,8 +1138,7 @@
       function placeColumn(node, colX, yTop, measure) {
         const colW = measure.w;
         const cardCenterX = colX + (colW - SPINE_PAD) / 2;
-        const spineX = colX + colW - 10;
-
+        const spineX = cardCenterX + measure.maxW / 2 + 20;
         let curY = yTop;
         measure.colNodes.forEach(n => {
           const nw = sizes[n.id].w;
