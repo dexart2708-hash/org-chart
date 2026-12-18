@@ -697,7 +697,7 @@
       setTimeout(drawLines, 50);
     }
 
-    // ✅ ОТРИСОВКА ЛИНИЙ
+    // ✅ ЧИСТАЯ ОТРИСОВКА ЛИНИЙ (горизонтальные шины сверху + вертикальные колонки внутри отделов)
     function drawLines() {
       const svg = document.getElementById('lines');
       svg.innerHTML = '';
@@ -752,39 +752,50 @@
         });
         if (childRects.length === 0) return;
 
-        const xs = childRects.map(c => c.cx);
-        const minX = Math.min(...xs);
-        const maxX = Math.max(...xs);
-        const isVerticalStack = (maxX - minX) < 35;
-
-        if (childRects.length === 1) {
-          const c = childRects[0];
-          if (Math.abs(p.cx - c.cx) < 10) {
-            addPath(`M ${p.cx} ${p.bottom} V ${c.top}`);
+        // Если родитель находится внутри вертикальной колонки отдела — рисуем вертикальную связь/шину
+        if (parent._inColumn) {
+          if (childRects.length === 1) {
+            const c = childRects[0];
+            if (Math.abs(p.cx - c.cx) < 10) {
+              addPath(`M ${p.cx} ${p.bottom} V ${c.top}`);
+            } else {
+              const midY = (p.bottom + c.top) / 2;
+              addPath(`M ${p.cx} ${p.bottom} V ${midY} H ${c.cx} V ${c.top}`);
+            }
           } else {
-            const midY = (p.bottom + c.top) / 2;
-            addPath(`M ${p.cx} ${p.bottom} V ${midY} H ${c.cx} V ${c.top}`);
-          }
-        } else if (isVerticalStack) {
-          // Вертикальный столбец подразделения/подчиненных: боковая шина справа
-          const busY = p.bottom + 20;
-          const maxRight = Math.max(p.right, ...childRects.map(c => c.right));
-          const spineX = maxRight + 24;
-          const lastCY = childRects[childRects.length - 1].cy;
+            const maxRight = Math.max(p.right, ...childRects.map(c => c.right));
+            const spineX = (parent._colSpineX !== undefined) ? parent._colSpineX : (maxRight + 20);
+            const busY = p.bottom + 18;
+            const lastCY = childRects[childRects.length - 1].cy;
 
-          addPath(`M ${p.cx} ${p.bottom} V ${busY} H ${spineX} V ${lastCY}`);
-          childRects.forEach(c => {
-            addPath(`M ${spineX} ${c.cy} H ${c.right}`);
-          });
+            addPath(`M ${p.cx} ${p.bottom} V ${busY} H ${spineX} V ${lastCY}`);
+            childRects.forEach(c => {
+              addPath(`M ${spineX} ${c.cy} H ${c.right}`);
+            });
+          }
         } else {
-          // Горизонтальное расположение (собственники / замы / отделы)
-          const minChildTop = Math.min(...childRects.map(c => c.top));
-          const busY = p.bottom + Math.max(20, (minChildTop - p.bottom) / 2);
-          addPath(`M ${p.cx} ${p.bottom} V ${busY}`);
-          addPath(`M ${Math.min(...xs)} ${busY} H ${Math.max(...xs)}`);
-          childRects.forEach(c => {
-            addPath(`M ${c.cx} ${busY} V ${c.top}`);
-          });
+          // Верхний уровень (собственники / замы / отделы) — горизонтальная шина
+          if (childRects.length === 1) {
+            const c = childRects[0];
+            if (Math.abs(p.cx - c.cx) < 10) {
+              addPath(`M ${p.cx} ${p.bottom} V ${c.top}`);
+            } else {
+              const midY = (p.bottom + c.top) / 2;
+              addPath(`M ${p.cx} ${p.bottom} V ${midY} H ${c.cx} V ${c.top}`);
+            }
+          } else {
+            const xs = childRects.map(c => c.cx);
+            const minCX = Math.min(...xs);
+            const maxCX = Math.max(...xs);
+            const minChildTop = Math.min(...childRects.map(c => c.top));
+            const busY = p.bottom + Math.max(16, (minChildTop - p.bottom) / 2);
+
+            addPath(`M ${p.cx} ${p.bottom} V ${busY}`);
+            addPath(`M ${minCX} ${busY} H ${maxCX}`);
+            childRects.forEach(c => {
+              addPath(`M ${c.cx} ${busY} V ${c.top}`);
+            });
+          }
         }
       });
     }
@@ -875,12 +886,13 @@
       }, 200);
     };
 
-    // ✅ ГИБРИДНЫЙ АЛГОРИТМ ВЫРАВНИВАНИЯ:
-    // Верхние уровни (собственники -> замы -> отделы) по горизонтали,
-    // а внутри отделов (руководитель -> подчинённые) строго по вертикали друг под другом
-    const H_GAP = 50;
-    const ROOT_GAP = 90;
-    const V_GAP = 50;
+    // ✅ НОВЫЙ АЛГОРИТМ ВЫРАВНИВАНИЯ:
+    // Собственники (ряд 1) -> Замы/Директора (ряд 2) -> Отделы (ряд 3)
+    // Под каждым отделом — вертикальная колонка руководителя и всех подчиненных.
+    const V_GAP = 55;
+    const H_GAP = 60;
+    const ROOT_GAP = 100;
+    const SPINE_PAD = 44; // место справа внутри колонки под вертикальную линию
 
     function computeAndApplyLayout(writeToDb = false) {
       if (allNodes.length === 0) return;
@@ -905,7 +917,7 @@
         if (el && el.offsetWidth > 0) {
           sizes[n.id] = { w: el.offsetWidth, h: el.offsetHeight };
         } else {
-          sizes[n.id] = { w: 200, h: 100 };
+          sizes[n.id] = { w: 200, h: 90 };
         }
       });
 
@@ -927,106 +939,195 @@
       const roots = childrenMap.get('') || [];
       roots.sort((a, b) => (a.x || 0) - (b.x || 0));
 
-      // Определяем, нужно ли у этого узла выстраивать детей вертикально
-      function stackChildrenVertically(node) {
-        const children = childrenMap.get(node.id) || [];
-        if (children.length === 0) return false;
+      // 1. Измерение вертикальной колонки отдела
+      function measureColumn(deptNode) {
+        const colNodes = [];
+        const dfs = (node) => {
+          colNodes.push(node);
+          const ch = childrenMap.get(node.id) || [];
+          ch.forEach(dfs);
+        };
+        dfs(deptNode);
 
-        const isRoot = !node.parentId || !visibleIds.has(node.parentId);
-        if (isRoot) return false; // Собственники бизнеса и верхний уровень -> горизонтально
+        const maxW = Math.max(...colNodes.map(n => sizes[n.id].w));
+        let totalH = 0;
+        colNodes.forEach((n, idx) => {
+          totalH += sizes[n.id].h;
+          if (idx < colNodes.length - 1) totalH += V_GAP;
+        });
 
-        // Если среди детей есть отделы -> выстраиваем отделы горизонтально в ряд
-        if (children.some(c => c.isDepartment)) return false;
-
-        // Всё, что ниже (руководители, подчинённые, бухгалтерия и т.д.), -> строго друг под другом
-        return true;
+        return {
+          type: 'column',
+          w: maxW + SPINE_PAD,
+          h: totalH,
+          maxW,
+          colNodes
+        };
       }
 
-      const measured = new Map();
-
-      function measure(node) {
+      // 2. Измерение верхних уровней (собственники / замы)
+      function measureTop(node, level) {
         const nw = sizes[node.id].w;
         const nh = sizes[node.id].h;
         const children = childrenMap.get(node.id) || [];
 
-        if (children.length === 0) {
-          const res = { w: nw, h: nh };
-          measured.set(node.id, res);
-          return res;
+        // Отделы или всё, что ниже 2-го уровня, становится вертикальной колонкой
+        if (node.isDepartment || level >= 2) {
+          return measureColumn(node);
         }
 
-        if (stackChildrenVertically(node)) {
-          let colW = nw;
-          let totalH = nh;
-          children.forEach(c => {
-            const cm = measure(c);
-            colW = Math.max(colW, cm.w);
-            totalH += V_GAP + cm.h;
-          });
-          const res = { w: colW, h: totalH };
-          measured.set(node.id, res);
-          return res;
-        } else {
-          let childrenW = 0;
-          let maxCH = 0;
-          children.forEach(c => {
-            const cm = measure(c);
-            childrenW += cm.w;
-            maxCH = Math.max(maxCH, cm.h);
-          });
-          childrenW += (children.length - 1) * H_GAP;
-          const res = {
-            w: Math.max(nw, childrenW),
-            h: nh + V_GAP + maxCH
-          };
-          measured.set(node.id, res);
-          return res;
+        if (children.length === 0) {
+          return { type: 'leaf', w: nw, h: nh };
         }
+
+        const childMeasures = children.map(c => measureTop(c, level + 1));
+        const childrenW = childMeasures.reduce((s, m) => s + m.w, 0) + (children.length - 1) * H_GAP;
+        const maxCH = Math.max(...childMeasures.map(m => m.h));
+
+        return {
+          type: 'row',
+          w: Math.max(nw, childrenW),
+          h: nh + V_GAP + maxCH,
+          children,
+          childMeasures
+        };
       }
 
-      roots.forEach(r => measure(r));
+      const rootFounders = roots.filter(r => !r.isDepartment);
+      const rootDepts = roots.filter(r => r.isDepartment);
+
+      const founderMeasures = rootFounders.map(r => ({ node: r, measure: measureTop(r, 0) }));
+      const deptMeasures = rootDepts.map(d => ({ node: d, measure: measureColumn(d) }));
+
+      // Вычисляем высоты рядов, чтобы все собственники, замы и отделы были на одной горизонтали
+      let maxFounderH = 0;
+      let maxDeputyH = 0;
+      visibleNodes.forEach(n => {
+        const pid = (n.parentId && visibleIds.has(n.parentId)) ? n.parentId : '';
+        if (!pid && !n.isDepartment) {
+          maxFounderH = Math.max(maxFounderH, sizes[n.id].h);
+        }
+      });
+      const founderIds = new Set(rootFounders.map(r => r.id));
+      visibleNodes.forEach(n => {
+        if (n.parentId && founderIds.has(n.parentId) && !n.isDepartment) {
+          maxDeputyH = Math.max(maxDeputyH, sizes[n.id].h);
+        }
+      });
+
+      const ROOT_Y = 100;
+      const DEPUTY_Y = ROOT_Y + Math.max(maxFounderH, 70) + 65;
+      const DEPT_Y = DEPUTY_Y + Math.max(maxDeputyH, 70) + 65;
 
       const newPos = {};
 
-      function place(node, x, y, forcedColW = null) {
-        const nw = sizes[node.id].w;
-        const nh = sizes[node.id].h;
-        const m = measured.get(node.id);
-        const children = childrenMap.get(node.id) || [];
+      // 3. Размещение вертикальной колонки отдела
+      function placeColumn(node, colX, yTop, measure) {
+        const colW = measure.w;
+        const cardCenterX = colX + (colW - SPINE_PAD) / 2;
+        const spineX = colX + colW - 10;
 
-        if (stackChildrenVertically(node)) {
-          const colW = forcedColW || m.w;
-          const cx = x + colW / 2;
-          newPos[node.id] = { x: Math.round(cx - nw / 2), y: Math.round(y) };
-
-          let curY = y + nh + V_GAP;
-          children.forEach(c => {
-            place(c, x, curY, colW);
-            curY += measured.get(c.id).h + V_GAP;
-          });
-        } else {
-          const subW = m.w;
-          const childrenW = children.reduce((s, c) => s + measured.get(c.id).w, 0) + Math.max(0, children.length - 1) * H_GAP;
-          const centerX = x + subW / 2;
-          newPos[node.id] = { x: Math.round(centerX - nw / 2), y: Math.round(y) };
-
-          if (children.length > 0) {
-            let curX = x + (subW - childrenW) / 2;
-            const childY = y + nh + V_GAP;
-            children.forEach(c => {
-              place(c, curX, childY, null);
-              curX += measured.get(c.id).w + H_GAP;
-            });
-          }
-        }
+        let curY = yTop;
+        measure.colNodes.forEach(n => {
+          const nw = sizes[n.id].w;
+          const nh = sizes[n.id].h;
+          newPos[n.id] = {
+            x: Math.round(cardCenterX - nw / 2),
+            y: Math.round(curY)
+          };
+          n._inColumn = true;
+          n._colSpineX = spineX;
+          curY += nh + V_GAP;
+        });
       }
 
-      let curRootX = 100;
-      roots.forEach(r => {
-        place(r, curRootX, 100);
-        curRootX += measured.get(r.id).w + ROOT_GAP;
+      // 4. Размещение верхних уровней
+      function placeTop(node, x, y, level, measure) {
+        const nw = sizes[node.id].w;
+
+        if (measure.type === 'column') {
+          placeColumn(node, x, DEPT_Y, measure);
+          return;
+        }
+
+        node._inColumn = false;
+        node._colSpineX = undefined;
+
+        if (measure.type === 'leaf') {
+          newPos[node.id] = {
+            x: Math.round(x + measure.w / 2 - nw / 2),
+            y: Math.round(y)
+          };
+          return;
+        }
+
+        // type === 'row'
+        newPos[node.id] = {
+          x: Math.round(x + measure.w / 2 - nw / 2),
+          y: Math.round(y)
+        };
+
+        const children = measure.children;
+        const childMeasures = measure.childMeasures;
+        const childrenW = childMeasures.reduce((s, m) => s + m.w, 0) + (children.length - 1) * H_GAP;
+        let curX = x + (measure.w - childrenW) / 2;
+
+        const nextLevelY = (level === 0) ? DEPUTY_Y : DEPT_Y;
+
+        children.forEach((c, idx) => {
+          const cm = childMeasures[idx];
+          const cy = (cm.type === 'column') ? DEPT_Y : nextLevelY;
+          placeTop(c, curX, cy, level + 1, cm);
+          curX += cm.w + H_GAP;
+        });
+      }
+
+      // 5. Сборка верхнеуровневых блоков (сопоставляем одинокого собственника с корневым отделом)
+      const blocks = [];
+      const usedDeptIdx = new Set();
+
+      founderMeasures.forEach(fm => {
+        if (fm.measure.type === 'leaf') {
+          const freeDeptIdx = deptMeasures.findIndex((dm, idx) => !usedDeptIdx.has(idx));
+          if (freeDeptIdx !== -1) {
+            usedDeptIdx.add(freeDeptIdx);
+            const dm = deptMeasures[freeDeptIdx];
+            blocks.push({
+              type: 'paired',
+              founder: fm,
+              dept: dm,
+              w: Math.max(fm.measure.w, dm.measure.w)
+            });
+            return;
+          }
+        }
+        blocks.push({ type: 'founder', founder: fm, w: fm.measure.w });
       });
 
+      deptMeasures.forEach((dm, idx) => {
+        if (!usedDeptIdx.has(idx)) {
+          blocks.push({ type: 'dept', dept: dm, w: dm.measure.w });
+        }
+      });
+
+      let curRootX = 100;
+      blocks.forEach(block => {
+        if (block.type === 'paired') {
+          const fm = block.founder;
+          const dm = block.dept;
+          // Собственник по центру над корневым отделом
+          const founderX = curRootX + (block.w - fm.measure.w) / 2;
+          placeTop(fm.node, founderX, ROOT_Y, 0, fm.measure);
+          placeColumn(dm.node, curRootX, DEPT_Y, dm.measure);
+        } else if (block.type === 'founder') {
+          placeTop(block.founder.node, curRootX, ROOT_Y, 0, block.founder.measure);
+        } else if (block.type === 'dept') {
+          placeColumn(block.dept.node, curRootX, DEPT_Y, block.dept.measure);
+        }
+        curRootX += block.w + ROOT_GAP;
+      });
+
+      // 6. Применяем координаты к DOM и собираем batch-обновления
       const batchUpdates = [];
       visibleNodes.forEach(n => {
         const pos = newPos[n.id];
@@ -1174,7 +1275,7 @@
             }
           });
 
-          const padding = 50;
+          const padding = 60;
           minX -= padding; minY -= padding;
           const cropWidth = (maxX - minX) + padding;
           const cropHeight = (maxY - minY) + padding;
