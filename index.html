@@ -885,14 +885,19 @@
             }
           } else {
             const maxRight = Math.max(p.right, ...childRects.map(c => c.right));
-            const spineX = (parent._colSpineX !== undefined) ? parent._colSpineX : (maxRight + 20);
-            const busY = p.bottom + 18;
-            const lastCY = childRects[childRects.length - 1].cy;
+const spineX = (parent._colSpineX !== undefined)
+  ? parent._colSpineX
+  : maxRight + 20;
+const busY = p.bottom + 18;
+const minCY = Math.min(...childRects.map(c => c.cy));
+const maxCY = Math.max(...childRects.map(c => c.cy));
 
-            addPath(`M ${p.cx} ${p.bottom} V ${busY} H ${spineX} V ${lastCY}`);
-            childRects.forEach(c => {
-              addPath(`M ${spineX} ${c.cy} H ${c.right}`);
-            });
+addPath(`M ${p.cx} ${p.bottom} V ${busY} H ${spineX} V ${minCY}`);
+addPath(`M ${spineX} ${minCY} V ${maxCY}`);
+
+childRects.forEach(c => {
+  addPath(`M ${spineX} ${c.cy} H ${c.right}`);
+});
           }
         } else {
           if (childRects.length === 1) {
