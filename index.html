@@ -188,7 +188,6 @@
     }
     .org-issues strong { color: var(--text); font-weight: 600; display: block; margin-bottom: 2px; }
 
-    /* Показываем при наведении (ПК) или при клике (мобилки) */
     .org-card:hover .org-issues-container,
     .org-card.show-issues .org-issues-container {
       max-height: 250px;
@@ -213,7 +212,6 @@
     .org-actions button.add-btn:hover { color: var(--accent); background: var(--accent-soft); }
     .org-actions button.delete-btn:hover { color: #dc2626; background: #fef2f2; }
 
-    /* ✅ СКРЫВАЕМ РЕДАКТИРОВАНИЕ В РЕЖИМЕ ПРОСМОТРА */
     body.read-only-mode .org-actions { display: none !important; }
     body.read-only-mode #addRootBtn { display: none !important; }
     body.read-only-mode #autoLayoutBtn { display: none !important; }
@@ -339,7 +337,6 @@
       <button class="btn secondary" id="printBtn" title="Печать">🖨️</button>
       <button class="btn secondary" id="themeToggle">🌙</button>
       
-      <!-- ✅ КНОПКИ УПРАВЛЕНИЯ РЕЖИМОМ -->
       <button class="btn" id="addRootBtn">➕ Отдел</button>
       <button class="btn secondary" id="editToggleBtn" style="border-color: var(--accent); color: var(--accent);">✏️ Редактировать</button>
     </div>
@@ -406,7 +403,7 @@
     </div>
   </div>
 
-  <!-- ✅ Модалка ввода пароля -->
+  <!-- Модалка ввода пароля -->
   <div class="modal-overlay" id="passwordModalOverlay">
     <div class="modal" style="max-width: 340px; text-align: center;">
       <div class="modal-title">Вход в режим редактирования</div>
@@ -700,7 +697,7 @@
       setTimeout(drawLines, 50);
     }
 
-    // ✅ ОТРИСОВКА ЛИНИЙ С ПОДДЕРЖКОЙ ВЕРТИКАЛЬНЫХ КОЛОНОК И МАСШТАБА
+    // ✅ ОТРИСОВКА ЛИНИЙ
     function drawLines() {
       const svg = document.getElementById('lines');
       svg.innerHTML = '';
@@ -755,7 +752,6 @@
         });
         if (childRects.length === 0) return;
 
-        // Проверяем, выстроены ли подчиненные вертикально друг под другом
         const xs = childRects.map(c => c.cx);
         const minX = Math.min(...xs);
         const maxX = Math.max(...xs);
@@ -764,15 +760,13 @@
         if (childRects.length === 1) {
           const c = childRects[0];
           if (Math.abs(p.cx - c.cx) < 10) {
-            // Прямая вертикальная линия
             addPath(`M ${p.cx} ${p.bottom} V ${c.top}`);
           } else {
-            // Ортогональная линия
             const midY = (p.bottom + c.top) / 2;
             addPath(`M ${p.cx} ${p.bottom} V ${midY} H ${c.cx} V ${c.top}`);
           }
         } else if (isVerticalStack) {
-          // Вертикальная колонка: боковая шина справа
+          // Вертикальный столбец подразделения/подчиненных: боковая шина справа
           const busY = p.bottom + 20;
           const maxRight = Math.max(p.right, ...childRects.map(c => c.right));
           const spineX = maxRight + 24;
@@ -783,7 +777,7 @@
             addPath(`M ${spineX} ${c.cy} H ${c.right}`);
           });
         } else {
-          // Горизонтальное расположение подчиненных
+          // Горизонтальное расположение (собственники / замы / отделы)
           const minChildTop = Math.min(...childRects.map(c => c.top));
           const busY = p.bottom + Math.max(20, (minChildTop - p.bottom) / 2);
           addPath(`M ${p.cx} ${p.bottom} V ${busY}`);
@@ -881,7 +875,181 @@
       }, 200);
     };
 
-    // ✅ НОВЫЙ АЛГОРИТМ ВЫРАВНИВАНИЯ: СТРОГО ДРУГ ПОД ДРУГОМ ОТ РУКОВОДИТЕЛЯ
+    // ✅ ГИБРИДНЫЙ АЛГОРИТМ ВЫРАВНИВАНИЯ:
+    // Верхние уровни (собственники -> замы -> отделы) по горизонтали,
+    // а внутри отделов (руководитель -> подчинённые) строго по вертикали друг под другом
+    const H_GAP = 50;
+    const ROOT_GAP = 90;
+    const V_GAP = 50;
+
+    function computeAndApplyLayout(writeToDb = false) {
+      if (allNodes.length === 0) return;
+
+      const hiddenIds = new Set();
+      allNodes.forEach(n => {
+        if (n.collapsed) {
+          const getDesc = (pid) => allNodes.filter(c => c.parentId === pid).forEach(c => {
+            hiddenIds.add(c.id);
+            getDesc(c.id);
+          });
+          getDesc(n.id);
+        }
+      });
+
+      const visibleNodes = allNodes.filter(n => !hiddenIds.has(n.id));
+      const visibleIds = new Set(visibleNodes.map(n => n.id));
+
+      const sizes = {};
+      visibleNodes.forEach(n => {
+        const el = document.getElementById(`node-${n.id}`);
+        if (el && el.offsetWidth > 0) {
+          sizes[n.id] = { w: el.offsetWidth, h: el.offsetHeight };
+        } else {
+          sizes[n.id] = { w: 200, h: 100 };
+        }
+      });
+
+      const childrenMap = new Map();
+      visibleNodes.forEach(n => {
+        const pid = (n.parentId && visibleIds.has(n.parentId)) ? n.parentId : '';
+        if (!childrenMap.has(pid)) childrenMap.set(pid, []);
+        childrenMap.get(pid).push(n);
+      });
+
+      childrenMap.forEach(list => {
+        list.sort((a, b) => {
+          const dy = (a.y || 0) - (b.y || 0);
+          if (Math.abs(dy) > 5) return dy;
+          return (a.x || 0) - (b.x || 0);
+        });
+      });
+
+      const roots = childrenMap.get('') || [];
+      roots.sort((a, b) => (a.x || 0) - (b.x || 0));
+
+      // Определяем, нужно ли у этого узла выстраивать детей вертикально
+      function stackChildrenVertically(node) {
+        const children = childrenMap.get(node.id) || [];
+        if (children.length === 0) return false;
+
+        const isRoot = !node.parentId || !visibleIds.has(node.parentId);
+        if (isRoot) return false; // Собственники бизнеса и верхний уровень -> горизонтально
+
+        // Если среди детей есть отделы -> выстраиваем отделы горизонтально в ряд
+        if (children.some(c => c.isDepartment)) return false;
+
+        // Всё, что ниже (руководители, подчинённые, бухгалтерия и т.д.), -> строго друг под другом
+        return true;
+      }
+
+      const measured = new Map();
+
+      function measure(node) {
+        const nw = sizes[node.id].w;
+        const nh = sizes[node.id].h;
+        const children = childrenMap.get(node.id) || [];
+
+        if (children.length === 0) {
+          const res = { w: nw, h: nh };
+          measured.set(node.id, res);
+          return res;
+        }
+
+        if (stackChildrenVertically(node)) {
+          let colW = nw;
+          let totalH = nh;
+          children.forEach(c => {
+            const cm = measure(c);
+            colW = Math.max(colW, cm.w);
+            totalH += V_GAP + cm.h;
+          });
+          const res = { w: colW, h: totalH };
+          measured.set(node.id, res);
+          return res;
+        } else {
+          let childrenW = 0;
+          let maxCH = 0;
+          children.forEach(c => {
+            const cm = measure(c);
+            childrenW += cm.w;
+            maxCH = Math.max(maxCH, cm.h);
+          });
+          childrenW += (children.length - 1) * H_GAP;
+          const res = {
+            w: Math.max(nw, childrenW),
+            h: nh + V_GAP + maxCH
+          };
+          measured.set(node.id, res);
+          return res;
+        }
+      }
+
+      roots.forEach(r => measure(r));
+
+      const newPos = {};
+
+      function place(node, x, y, forcedColW = null) {
+        const nw = sizes[node.id].w;
+        const nh = sizes[node.id].h;
+        const m = measured.get(node.id);
+        const children = childrenMap.get(node.id) || [];
+
+        if (stackChildrenVertically(node)) {
+          const colW = forcedColW || m.w;
+          const cx = x + colW / 2;
+          newPos[node.id] = { x: Math.round(cx - nw / 2), y: Math.round(y) };
+
+          let curY = y + nh + V_GAP;
+          children.forEach(c => {
+            place(c, x, curY, colW);
+            curY += measured.get(c.id).h + V_GAP;
+          });
+        } else {
+          const subW = m.w;
+          const childrenW = children.reduce((s, c) => s + measured.get(c.id).w, 0) + Math.max(0, children.length - 1) * H_GAP;
+          const centerX = x + subW / 2;
+          newPos[node.id] = { x: Math.round(centerX - nw / 2), y: Math.round(y) };
+
+          if (children.length > 0) {
+            let curX = x + (subW - childrenW) / 2;
+            const childY = y + nh + V_GAP;
+            children.forEach(c => {
+              place(c, curX, childY, null);
+              curX += measured.get(c.id).w + H_GAP;
+            });
+          }
+        }
+      }
+
+      let curRootX = 100;
+      roots.forEach(r => {
+        place(r, curRootX, 100);
+        curRootX += measured.get(r.id).w + ROOT_GAP;
+      });
+
+      const batchUpdates = [];
+      visibleNodes.forEach(n => {
+        const pos = newPos[n.id];
+        if (!pos) return;
+        n.x = pos.x;
+        n.y = pos.y;
+        const el = document.getElementById(`node-${n.id}`);
+        if (el) {
+          el.style.left = `${pos.x}px`;
+          el.style.top = `${pos.y}px`;
+        }
+        batchUpdates.push({ id: n.id, x: pos.x, y: pos.y });
+      });
+
+      setTimeout(drawLines, 50);
+
+      if (writeToDb && batchUpdates.length > 0) {
+        const batch = writeBatch(db);
+        batchUpdates.forEach(u => batch.update(doc(db, COLLECTION, u.id), { x: u.x, y: u.y }));
+        return batch.commit();
+      }
+    }
+
     async function runAutoLayout(silent = false) {
       if (isAutoLayoutRunning || allNodes.length === 0) return;
       isAutoLayoutRunning = true;
@@ -894,83 +1062,7 @@
       }
 
       try {
-        // 1. Измеряем реальные размеры карточек
-        const nodeSizes = {};
-        allNodes.forEach(n => {
-          const el = document.getElementById(`node-${n.id}`);
-          if (el) {
-            nodeSizes[n.id] = { w: el.offsetWidth, h: el.offsetHeight };
-          } else {
-            nodeSizes[n.id] = { w: 200, h: 100 };
-          }
-        });
-
-        // 2. Строим карту детей и сортируем (сверху вниз / слева направо)
-        const childrenMap = new Map();
-        allNodes.forEach(n => {
-          const pid = n.parentId || '';
-          if (!childrenMap.has(pid)) childrenMap.set(pid, []);
-          childrenMap.get(pid).push(n);
-        });
-
-        childrenMap.forEach(list => {
-          list.sort((a, b) => {
-            const dy = (a.y || 0) - (b.y || 0);
-            if (Math.abs(dy) > 5) return dy;
-            return (a.x || 0) - (b.x || 0);
-          });
-        });
-
-        // 3. Находим корневые элементы
-        const nodeIds = new Set(allNodes.map(n => n.id));
-        const roots = allNodes.filter(n => !n.parentId || !nodeIds.has(n.parentId));
-        roots.sort((a, b) => (a.x || 0) - (b.x || 0));
-
-        const START_X = 120;
-        const START_Y = 100;
-        const COL_GAP = 90;
-        const V_GAP = 55;
-
-        let currentX = START_X;
-        const newPositions = {};
-
-        // 4. Для каждого корня формируем вертикальную колонку (DFS preorder)
-        roots.forEach(root => {
-          const colNodes = [];
-          const dfs = (node) => {
-            colNodes.push(node);
-            const ch = childrenMap.get(node.id) || [];
-            ch.forEach(dfs);
-          };
-          dfs(root);
-
-          const maxW = Math.max(...colNodes.map(n => nodeSizes[n.id].w));
-          const colCenter = currentX + maxW / 2;
-
-          let curY = START_Y;
-          colNodes.forEach(node => {
-            const sz = nodeSizes[node.id];
-            const x = Math.round(colCenter - sz.w / 2);
-            const y = Math.round(curY);
-            newPositions[node.id] = { x, y };
-            node.x = x;
-            node.y = y;
-            curY += sz.h + V_GAP;
-          });
-
-          currentX += maxW + COL_GAP;
-        });
-
-        // 5. Сохраняем в Firestore одним batch
-        const batch = writeBatch(db);
-        allNodes.forEach(node => {
-          const pos = newPositions[node.id];
-          if (pos) {
-            batch.update(doc(db, COLLECTION, node.id), { x: pos.x, y: pos.y });
-          }
-        });
-        await batch.commit();
-
+        await computeAndApplyLayout(true);
       } catch (err) {
         console.error(err);
         if (!silent) alert('Ошибка при выравнивании: ' + err.message);
@@ -1051,72 +1143,6 @@
       });
     };
 
-    // ✅ ПОДГОТОВКА DOM ПЕРЕД ЭКСПОРТОМ (чтобы развёрнутые "вопросы" не перекрывали друг друга)
-    function adjustDomForExport() {
-      const savedPositions = new Map();
-      allNodes.forEach(n => {
-        const el = document.getElementById(`node-${n.id}`);
-        if (el) savedPositions.set(n.id, { left: el.style.left, top: el.style.top });
-      });
-
-      const childrenMap = new Map();
-      allNodes.forEach(n => {
-        const pid = n.parentId || '';
-        if (!childrenMap.has(pid)) childrenMap.set(pid, []);
-        childrenMap.get(pid).push(n);
-      });
-      childrenMap.forEach(list => list.sort((a, b) => (a.y || 0) - (b.y || 0) || (a.x || 0) - (b.x || 0)));
-
-      const nodeIds = new Set(allNodes.map(n => n.id));
-      const roots = allNodes.filter(n => !n.parentId || !nodeIds.has(n.parentId));
-      roots.sort((a, b) => (a.x || 0) - (b.x || 0));
-
-      let currentX = 120;
-      roots.forEach(root => {
-        const col = [];
-        const dfs = (node) => {
-          col.push(node);
-          (childrenMap.get(node.id) || []).forEach(dfs);
-        };
-        dfs(root);
-
-        const widths = col.map(n => {
-          const el = document.getElementById(`node-${n.id}`);
-          return el ? el.offsetWidth : 200;
-        });
-        const maxW = Math.max(...widths);
-        const centerX = currentX + maxW / 2;
-
-        let curY = 100;
-        col.forEach(n => {
-          const el = document.getElementById(`node-${n.id}`);
-          if (!el) return;
-          const w = el.offsetWidth;
-          const h = el.offsetHeight;
-          el.style.left = `${Math.round(centerX - w / 2)}px`;
-          el.style.top = `${Math.round(curY)}px`;
-          curY += h + 55;
-        });
-
-        currentX += maxW + 90;
-      });
-
-      drawLines();
-      return savedPositions;
-    }
-
-    function restoreDomPositions(savedPositions) {
-      if (!savedPositions) return;
-      savedPositions.forEach((pos, id) => {
-        const el = document.getElementById(`node-${id}`);
-        if (el) {
-          el.style.left = pos.left;
-          el.style.top = pos.top;
-        }
-      });
-      drawLines();
-    }
-
     // Экспорт в PDF
     document.getElementById('exportBtn').addEventListener('click', () => {
       if (allNodes.length === 0) return;
@@ -1131,14 +1157,14 @@
       document.querySelectorAll('.org-card').forEach(el => el.classList.add('show-issues'));
       
       setTimeout(() => {
-        const savedPositions = adjustDomForExport();
+        computeAndApplyLayout(false);
 
         setTimeout(() => {
           let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
           
           allNodes.forEach(node => {
             const el = document.getElementById(`node-${node.id}`);
-            if (el) {
+            if (el && el.style.display !== 'none') {
               const x = parseFloat(el.style.left) || 0;
               const y = parseFloat(el.style.top) || 0;
               minX = Math.min(minX, x);
@@ -1183,7 +1209,7 @@
             btn.innerHTML = oldText;
             document.body.classList.remove('exporting');
             document.getElementById('canvas').style.transform = `scale(${zoom})`;
-            restoreDomPositions(savedPositions);
+            computeAndApplyLayout(false);
             document.querySelectorAll('.org-card').forEach(el => {
               if (!el.matches(':hover')) el.classList.remove('show-issues');
             });
@@ -1192,7 +1218,7 @@
             btn.innerHTML = oldText;
             document.body.classList.remove('exporting');
             document.getElementById('canvas').style.transform = `scale(${zoom})`;
-            restoreDomPositions(savedPositions);
+            computeAndApplyLayout(false);
           });
         }, 150);
       }, 350);
@@ -1312,10 +1338,8 @@
           if (newParentId) {
             const parent = allNodes.find(n => n.id === newParentId);
             if (parent) {
-              const desc = getDescendants(newParentId).map(id => allNodes.find(n => n.id === id)).filter(Boolean);
-              const maxY = desc.reduce((m, n) => Math.max(m, n.y || 0), parent.y || 100);
               data.x = parent.x || 100;
-              data.y = maxY + 140;
+              data.y = (parent.y || 100) + 150;
             } else { data.x = 300; data.y = 100; }
           } else { data.x = 300; data.y = 100; }
           
@@ -1379,4 +1403,51 @@
     to { transform: translateY(105vh); }
   }
   @keyframes sway {
-    from { margin-left: -15
+    from { margin-left: -15px; }
+    to { margin-left: 15px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #snow-container { display: none; }
+  }
+</style>
+
+<div id="snow-container"></div>
+
+<script>
+  (function() {
+    const SNOWFLAKES_COUNT = 40;
+    const container = document.getElementById('snow-container');
+    const snowflakeChars = ['❅', '❆', '❄', '•'];
+
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        if (mutation.attributeName === 'class') {
+          if (document.body.classList.contains('exporting')) {
+            container.style.display = 'none';
+          } else {
+            container.style.display = 'block';
+          }
+        }
+      });
+    });
+    observer.observe(document.body, { attributes: true });
+
+    function createSnowflakes() {
+      for (let i = 0; i < SNOWFLAKES_COUNT; i++) {
+        const flake = document.createElement('div');
+        flake.className = 'snowflake';
+        flake.innerText = snowflakeChars[Math.floor(Math.random() * snowflakeChars.length)];
+        flake.style.left = Math.random() * 100 + 'vw';
+        flake.style.fontSize = (Math.random() * 15 + 10) + 'px';
+        flake.style.opacity = (Math.random() * 0.7 + 0.3);
+        const fallDuration = Math.random() * 10 + 5;
+        flake.style.animationDuration = `${fallDuration}s, ${Math.random() * 2 + 1}s`;
+        flake.style.animationDelay = `-${Math.random() * 15}s, 0s`;
+        container.appendChild(flake);
+      }
+    }
+    createSnowflakes();
+  })();
+</script>
+</body>
+</html>
